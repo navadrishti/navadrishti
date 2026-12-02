@@ -132,6 +132,57 @@ describe('csr project routes authenticate before reading the project', () => {
     expect(res.status).toBe(200)
   })
 
+  it('denies audit history to an assigned Evidence Verifier without audit permission', async () => {
+    const fake = useSupabase((query) => {
+      if (query.table === 'company_ca_identities') {
+        return { data: { id: 'ci_1', user_id: 30, company_user_id: 13, ca_id: 'CA-1', status: 'active', permissions: { can_view_audit: false } } }
+      }
+      if (query.table === 'company_ca_project_assignments') {
+        return {
+          data: {
+            id: 'asg_1',
+            company_ca_identity_id: 'ci_1',
+            company_ca_user_id: 30,
+            company_user_id: 13,
+            project_id: 'p1',
+            status: 'active',
+          },
+        }
+      }
+      if (query.table === 'csr_projects') return { data: project }
+      return { data: [] }
+    })
+    const res = await call(getAudit, 'GET', tokenFor(30, 'company'))
+    expect(res.status).toBe(403)
+    expect(fake.queries.map((query) => query.table)).not.toContain('csr_project_milestones')
+    expect(fake.queries.map((query) => query.table)).not.toContain('csr_audit_log')
+  })
+
+  it('allows audit history to an assigned Evidence Verifier with audit permission', async () => {
+    const fake = useSupabase((query) => {
+      if (query.table === 'company_ca_identities') {
+        return { data: { id: 'ci_1', user_id: 30, company_user_id: 13, ca_id: 'CA-1', status: 'active', permissions: { can_view_audit: true } } }
+      }
+      if (query.table === 'company_ca_project_assignments') {
+        return {
+          data: {
+            id: 'asg_1',
+            company_ca_identity_id: 'ci_1',
+            company_ca_user_id: 30,
+            company_user_id: 13,
+            project_id: 'p1',
+            status: 'active',
+          },
+        }
+      }
+      if (query.table === 'csr_projects') return { data: project }
+      return { data: [] }
+    })
+    const res = await call(getAudit, 'GET', tokenFor(30, 'company'))
+    expect(res.status).toBe(200)
+    expect(fake.queries.map((query) => query.table)).toContain('csr_audit_log')
+  })
+
   it.each<[string, boolean, number]>([
     ['an active', true, 200],
     ['a deactivated', false, 401],
