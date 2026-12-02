@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
@@ -235,28 +236,248 @@ export function CampaignsPanel({ campaigns, state }: { campaigns: AdminCampaign[
             <>
               <CampaignFullDetails campaign={selectedCampaign} />
               <div className="grid gap-3 md:grid-cols-2">
-                <Input value={campaignDraft.title} onChange={(e) => setCampaignDraft((prev) => ({ ...prev, title: e.target.value }))} placeholder="Title" className="md:col-span-2 border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={campaignDraft.category} onChange={(e) => setCampaignDraft((prev) => ({ ...prev, category: e.target.value }))} placeholder="Category" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={campaignDraft.schedule_vii} onChange={(e) => setCampaignDraft((prev) => ({ ...prev, schedule_vii: e.target.value }))} placeholder="Schedule VII" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Select value={campaignDraft.status} onValueChange={(value) => setCampaignDraft((prev) => ({ ...prev, status: value }))}>
-                  <SelectTrigger className="border-blue-200 bg-white text-slate-900">
-                    <SelectValue placeholder="Campaign status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {campaignStatusOptions.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input value={campaignDraft.budget_inr} onChange={(e) => setCampaignDraft((prev) => ({ ...prev, budget_inr: e.target.value }))} placeholder="Budget (INR)" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={campaignDraft.volunteer_requirement} onChange={(e) => setCampaignDraft((prev) => ({ ...prev, volunteer_requirement: e.target.value }))} placeholder="Volunteer requirement" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={campaignDraft.location} onChange={(e) => setCampaignDraft((prev) => ({ ...prev, location: e.target.value }))} placeholder="Location" className="md:col-span-2 border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={campaignDraft.start_date} onChange={(e) => setCampaignDraft((prev) => ({ ...prev, start_date: e.target.value }))} placeholder="Start date (YYYY-MM-DD)" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={campaignDraft.end_date} onChange={(e) => setCampaignDraft((prev) => ({ ...prev, end_date: e.target.value }))} placeholder="End date (YYYY-MM-DD)" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
+                <div className="space-y-1.5 md:col-span-2">
+                  <Label htmlFor="campaign-title" className="text-xs font-medium text-slate-700">
+                    Title
+                  </Label>
+                  <Input
+                    id="campaign-title"
+                    value={campaignDraft.title}
+                    onChange={(e) => setCampaignDraft((prev) => ({ ...prev, title: e.target.value }))}
+                    placeholder="Title"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="campaign-category" className="text-xs font-medium text-slate-700">
+                    Category
+                  </Label>
+                  <Input
+                    id="campaign-category"
+                    value={campaignDraft.category}
+                    onChange={(e) => setCampaignDraft((prev) => ({ ...prev, category: e.target.value }))}
+                    placeholder="Category"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="campaign-schedule-vii" className="text-xs font-medium text-slate-700">
+                    Schedule VII
+                  </Label>
+                  <Input
+                    id="campaign-schedule-vii"
+                    value={campaignDraft.schedule_vii}
+                    onChange={(e) => setCampaignDraft((prev) => ({ ...prev, schedule_vii: e.target.value }))}
+                    placeholder="Schedule VII"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="campaign-status" className="text-xs font-medium text-slate-700">
+                    Campaign status
+                  </Label>
+                  <Select value={campaignDraft.status} onValueChange={(value) => setCampaignDraft((prev) => ({ ...prev, status: value }))}>
+                    <SelectTrigger id="campaign-status" className="border-blue-200 bg-white text-slate-900">
+                      <SelectValue placeholder="Campaign status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {campaignStatusOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="campaign-budget-inr" className="text-xs font-medium text-slate-700">
+                    Budget (INR)
+                  </Label>
+                  <Input
+                    id="campaign-budget-inr"
+                    value={campaignDraft.budget_inr}
+                    onChange={(e) => setCampaignDraft((prev) => ({ ...prev, budget_inr: e.target.value }))}
+                    placeholder="Budget (INR)"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="campaign-volunteer-requirement" className="text-xs font-medium text-slate-700">
+                    Volunteer requirement
+                  </Label>
+                  <Input
+                    id="campaign-volunteer-requirement"
+                    value={campaignDraft.volunteer_requirement}
+                    onChange={(e) => setCampaignDraft((prev) => ({ ...prev, volunteer_requirement: e.target.value }))}
+                    placeholder="Volunteer requirement"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5 md:col-span-2">
+                  <Label htmlFor="campaign-location" className="text-xs font-medium text-slate-700">
+                    Location
+                  </Label>
+                  <Input
+                    id="campaign-location"
+                    value={campaignDraft.location}
+                    onChange={(e) => setCampaignDraft((prev) => ({ ...prev, location: e.target.value }))}
+                    placeholder="Location"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="campaign-start-date" className="text-xs font-medium text-slate-700">
+                    Start date (YYYY-MM-DD)
+                  </Label>
+                  <Input
+                    id="campaign-start-date"
+                    value={campaignDraft.start_date}
+                    onChange={(e) => setCampaignDraft((prev) => ({ ...prev, start_date: e.target.value }))}
+                    placeholder="Start date (YYYY-MM-DD)"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="campaign-end-date" className="text-xs font-medium text-slate-700">
+                    End date (YYYY-MM-DD)
+                  </Label>
+                  <Input
+                    id="campaign-end-date"
+                    value={campaignDraft.end_date}
+                    onChange={(e) => setCampaignDraft((prev) => ({ ...prev, end_date: e.target.value }))}
+                    placeholder="End date (YYYY-MM-DD)"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
               </div>
-              <Textarea value={campaignDraft.description} onChange={(e) => setCampaignDraft((prev) => ({ ...prev, description: e.target.value }))} rows={4} placeholder="Description" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-              <Textarea value={campaignDraft.impact_metrics} onChange={(e) => setCampaignDraft((prev) => ({ ...prev, impact_metrics: e.target.value }))} rows={6} placeholder="Impact metrics (JSON)" className="font-mono text-xs border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-              <Textarea value={campaignDraft.milestones} onChange={(e) => setCampaignDraft((prev) => ({ ...prev, milestones: e.target.value }))} rows={6} placeholder="Milestones (JSON)" className="font-mono text-xs border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
+              <div className="space-y-1.5">
+                <Label htmlFor="campaign-description" className="text-xs font-medium text-slate-700">
+                  Description
+                </Label>
+                <Textarea
+                  id="campaign-description"
+                  value={campaignDraft.description}
+                  onChange={(e) => setCampaignDraft((prev) => ({ ...prev, description: e.target.value }))}
+                  rows={4}
+                  placeholder="Description"
+                  className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs font-medium text-slate-700">
+                  Impact metrics
+                </Label>
+                {(() => {
+                  let parsedMetrics: Record<string, unknown> = {};
+                  try {
+                    const parsed = JSON.parse(campaignDraft.impact_metrics || '{}');
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                      parsedMetrics = parsed as Record<string, unknown>;
+                    }
+                  } catch {
+                    parsedMetrics = {};
+                  }
+                  const entries = Object.entries(parsedMetrics);
+                  if (entries.length === 0) {
+                    return <p className="text-xs text-slate-500">No impact metrics recorded.</p>;
+                  }
+                  return (
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {entries.map(([key, val]) => (
+                        <div key={key} className="space-y-1.5">
+                          <Label htmlFor={`campaign-impact-${key}`} className="text-xs font-medium text-slate-700">
+                            {key
+                              .replace(/_/g, ' ')
+                              .replace(/^\w/, (c) => c.toUpperCase())}
+                          </Label>
+                          <Input
+                            id={`campaign-impact-${key}`}
+                            value={val === null || val === undefined ? '' : typeof val === 'object' ? JSON.stringify(val) : String(val)}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              const updated = {
+                                ...parsedMetrics,
+                                [key]: typeof val === 'number' && nextVal !== '' && !Number.isNaN(Number(nextVal)) ? Number(nextVal) : nextVal,
+                              };
+                              setCampaignDraft((prev) => ({
+                                ...prev,
+                                impact_metrics: JSON.stringify(updated, null, 2),
+                              }));
+                            }}
+                            className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs font-medium text-slate-700">
+                  Milestones
+                </Label>
+                {(() => {
+                  let parsedMilestones: unknown[] = [];
+                  try {
+                    const parsed = JSON.parse(campaignDraft.milestones || '[]');
+                    if (Array.isArray(parsed)) {
+                      parsedMilestones = parsed;
+                    }
+                  } catch {
+                    parsedMilestones = [];
+                  }
+                  if (parsedMilestones.length === 0) {
+                    return <p className="text-xs text-slate-500">No milestones recorded.</p>;
+                  }
+                  return (
+                    <div className="space-y-3">
+                      {parsedMilestones.map((milestone, index) => {
+                        if (milestone && typeof milestone === 'object' && !Array.isArray(milestone)) {
+                          const record = milestone as Record<string, unknown>;
+                          const entries = Object.entries(record);
+                          return (
+                            <div key={index} className="space-y-2 rounded-md border border-blue-100 p-3">
+                              {parsedMilestones.length > 1 ? (
+                                <p className="text-xs font-semibold tracking-wide text-slate-500">
+                                  Milestone {index + 1}
+                                </p>
+                              ) : null}
+                              <div className="grid gap-3 md:grid-cols-2">
+                                {entries.map(([key, val]) => (
+                                  <div key={key} className="space-y-1.5">
+                                    <Label htmlFor={`campaign-milestone-${index}-${key}`} className="text-xs font-medium text-slate-700">
+                                      {key
+                                        .replace(/_/g, ' ')
+                                        .replace(/^\w/, (c) => c.toUpperCase())}
+                                    </Label>
+                                    <Input
+                                      id={`campaign-milestone-${index}-${key}`}
+                                      value={val === null || val === undefined ? '' : typeof val === 'object' ? JSON.stringify(val) : String(val)}
+                                      onChange={(e) => {
+                                        const nextVal = e.target.value;
+                                        const updatedRecord = {
+                                          ...record,
+                                          [key]: typeof val === 'number' && nextVal !== '' && !Number.isNaN(Number(nextVal)) ? Number(nextVal) : nextVal,
+                                        };
+                                        const updatedMilestones = parsedMilestones.map((item, idx) =>
+                                          idx === index ? updatedRecord : item
+                                        );
+                                        setCampaignDraft((prev) => ({
+                                          ...prev,
+                                          milestones: JSON.stringify(updatedMilestones, null, 2),
+                                        }));
+                                      }}
+                                      className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        }
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
               <div className="flex flex-wrap gap-3">
                 <Button onClick={saveCampaign} disabled={savingCampaign} className="bg-cyan-600 hover:bg-cyan-500"><PencilLine className="mr-2 h-4 w-4" />{savingCampaign ? 'Saving...' : 'Save changes'}</Button>
                 <Button onClick={deleteCampaign} disabled={deletingCampaign} variant="destructive"><Trash2 className="mr-2 h-4 w-4" />{deletingCampaign ? 'Deleting...' : 'Delete campaign'}</Button>
