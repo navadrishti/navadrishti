@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
@@ -221,22 +222,83 @@ export function ProjectsPanel({ projects, state }: { projects: AdminProject[]; s
             <>
               <ProjectFullDetails project={selectedProject} />
               <div className="grid gap-3 xl:grid-cols-2">
-                <Input value={projectDraft.title} onChange={(e) => setProjectDraft((prev) => ({ ...prev, title: e.target.value }))} placeholder="Title" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Select value={projectDraft.status} onValueChange={(value) => setProjectDraft((prev) => ({ ...prev, status: value }))}>
-                  <SelectTrigger className="border-blue-200 bg-white text-slate-900">
-                    <SelectValue placeholder="Project status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {projectStatusOptions.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input value={projectDraft.location} onChange={(e) => setProjectDraft((prev) => ({ ...prev, location: e.target.value }))} placeholder="Location" className="md:col-span-2 border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={projectDraft.exact_address} onChange={(e) => setProjectDraft((prev) => ({ ...prev, exact_address: e.target.value }))} placeholder="Exact address" className="md:col-span-2 border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={projectDraft.timeline} onChange={(e) => setProjectDraft((prev) => ({ ...prev, timeline: e.target.value }))} placeholder="Timeline" className="md:col-span-2 border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
+                <div className="space-y-1.5">
+                  <Label htmlFor="project-title" className="text-xs font-medium text-slate-700">
+                    Title
+                  </Label>
+                  <Input
+                    id="project-title"
+                    value={projectDraft.title}
+                    onChange={(e) => setProjectDraft((prev) => ({ ...prev, title: e.target.value }))}
+                    placeholder="Title"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="project-status" className="text-xs font-medium text-slate-700">
+                    Project status
+                  </Label>
+                  <Select value={projectDraft.status} onValueChange={(value) => setProjectDraft((prev) => ({ ...prev, status: value }))}>
+                    <SelectTrigger id="project-status" className="border-blue-200 bg-white text-slate-900">
+                      <SelectValue placeholder="Project status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {projectStatusOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5 md:col-span-2">
+                  <Label htmlFor="project-location" className="text-xs font-medium text-slate-700">
+                    Location
+                  </Label>
+                  <Input
+                    id="project-location"
+                    value={projectDraft.location}
+                    onChange={(e) => setProjectDraft((prev) => ({ ...prev, location: e.target.value }))}
+                    placeholder="Location"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5 md:col-span-2">
+                  <Label htmlFor="project-exact-address" className="text-xs font-medium text-slate-700">
+                    Exact address
+                  </Label>
+                  <Input
+                    id="project-exact-address"
+                    value={projectDraft.exact_address}
+                    onChange={(e) => setProjectDraft((prev) => ({ ...prev, exact_address: e.target.value }))}
+                    placeholder="Exact address"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5 md:col-span-2">
+                  <Label htmlFor="project-timeline" className="text-xs font-medium text-slate-700">
+                    Timeline
+                  </Label>
+                  <Input
+                    id="project-timeline"
+                    value={projectDraft.timeline}
+                    onChange={(e) => setProjectDraft((prev) => ({ ...prev, timeline: e.target.value }))}
+                    placeholder="Timeline"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
               </div>
-              <Textarea value={projectDraft.description} onChange={(e) => setProjectDraft((prev) => ({ ...prev, description: e.target.value }))} rows={6} placeholder="Project description" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
+              <div className="space-y-1.5">
+                <Label htmlFor="project-description" className="text-xs font-medium text-slate-700">
+                  Project description
+                </Label>
+                <Textarea
+                  id="project-description"
+                  value={projectDraft.description}
+                  onChange={(e) => setProjectDraft((prev) => ({ ...prev, description: e.target.value }))}
+                  rows={6}
+                  placeholder="Project description"
+                  className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                />
+              </div>
               <div className="flex flex-wrap gap-3">
                 <Button onClick={saveProject} disabled={savingProject} className="bg-udaan-blue hover:bg-udaan-blue/90"><PencilLine className="mr-2 h-4 w-4" />{savingProject ? 'Saving...' : 'Save changes'}</Button>
                 <Button onClick={deleteProject} disabled={deletingProject} variant="destructive"><Trash2 className="mr-2 h-4 w-4" />{deletingProject ? 'Deleting...' : 'Delete project'}</Button>

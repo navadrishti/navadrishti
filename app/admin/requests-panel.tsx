@@ -22,6 +22,7 @@ import { cn, getErrorMessage } from '@/lib/utils';
 import { RequestFullDetails } from './detail-panels';
 import { adminListButtonClass, statusTone, textMatch } from './helpers';
 import type { AdminServiceRequest, OverviewData } from './types';
+import { Label } from '@/components/ui/label';
 
 const emptyRequestDraft = {
   title: '',
@@ -233,27 +234,144 @@ export function RequestsPanel({ requests, state }: { requests: AdminServiceReque
             <>
               <RequestFullDetails request={selectedRequest} />
               <div className="grid gap-3 md:grid-cols-2">
-                <Input value={requestDraft.title} onChange={(e) => setRequestDraft((prev) => ({ ...prev, title: e.target.value }))} placeholder="Title" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={requestDraft.category} onChange={(e) => setRequestDraft((prev) => ({ ...prev, category: e.target.value }))} placeholder="Project category" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={requestDraft.request_type} onChange={(e) => setRequestDraft((prev) => ({ ...prev, request_type: e.target.value }))} placeholder="Request type" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Select value={requestDraft.status} onValueChange={(value) => setRequestDraft((prev) => ({ ...prev, status: value }))}>
-                  <SelectTrigger className="border-blue-200 bg-white text-slate-900">
-                    <SelectValue placeholder="Request status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {requestStatusOptions.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input value={requestDraft.location} onChange={(e) => setRequestDraft((prev) => ({ ...prev, location: e.target.value }))} placeholder="Location" className="md:col-span-2 border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={requestDraft.timeline} onChange={(e) => setRequestDraft((prev) => ({ ...prev, timeline: e.target.value }))} placeholder="Timeline" className="md:col-span-2 border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={requestDraft.estimated_budget} onChange={(e) => setRequestDraft((prev) => ({ ...prev, estimated_budget: e.target.value }))} placeholder="Estimated budget" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-                <Input value={requestDraft.beneficiary_count} onChange={(e) => setRequestDraft((prev) => ({ ...prev, beneficiary_count: e.target.value }))} placeholder="Beneficiary count" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
+                <div className="space-y-1.5">
+                  <Label htmlFor="request-title" className="text-xs font-medium text-slate-700">
+                    Title
+                  </Label>
+                  <Input
+                    id="request-title"
+                    value={requestDraft.title}
+                    onChange={(e) => setRequestDraft((prev) => ({ ...prev, title: e.target.value }))}
+                    placeholder="Title"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="request-category" className="text-xs font-medium text-slate-700">
+                    Project category
+                  </Label>
+                  <Input
+                    id="request-category"
+                    value={requestDraft.category}
+                    onChange={(e) => setRequestDraft((prev) => ({ ...prev, category: e.target.value }))}
+                    placeholder="Project category"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="request-type" className="text-xs font-medium text-slate-700">
+                    Request type
+                  </Label>
+                  <Input
+                    id="request-type"
+                    value={requestDraft.request_type}
+                    onChange={(e) => setRequestDraft((prev) => ({ ...prev, request_type: e.target.value }))}
+                    placeholder="Request type"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="request-status" className="text-xs font-medium text-slate-700">
+                    Request status
+                  </Label>
+                  <Select value={requestDraft.status} onValueChange={(value) => setRequestDraft((prev) => ({ ...prev, status: value }))}>
+                    <SelectTrigger id="request-status" className="border-blue-200 bg-white text-slate-900">
+                      <SelectValue placeholder="Request status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {requestStatusOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="request-location" className="text-xs font-medium text-slate-700">
+                    Location
+                  </Label>
+                  <Input
+                    id="request-location"
+                    value={requestDraft.location}
+                    onChange={(e) => setRequestDraft((prev) => ({ ...prev, location: e.target.value }))}
+                    placeholder="Location"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="request-timeline" className="text-xs font-medium text-slate-700">
+                    Timeline
+                  </Label>
+                  <Input
+                    id="request-timeline"
+                    value={requestDraft.timeline}
+                    onChange={(e) => setRequestDraft((prev) => ({ ...prev, timeline: e.target.value }))}
+                    placeholder="Timeline"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="request-estimated-budget" className="text-xs font-medium text-slate-700">
+                    Estimated budget
+                  </Label>
+                  <Input
+                    id="request-estimated-budget"
+                    value={requestDraft.estimated_budget}
+                    onChange={(e) => setRequestDraft((prev) => ({ ...prev, estimated_budget: e.target.value }))}
+                    placeholder="Estimated budget"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="request-beneficiary-count" className="text-xs font-medium text-slate-700">
+                    Beneficiary count
+                  </Label>
+                  <Input
+                    id="request-beneficiary-count"
+                    value={requestDraft.beneficiary_count}
+                    onChange={(e) => setRequestDraft((prev) => ({ ...prev, beneficiary_count: e.target.value }))}
+                    placeholder="Beneficiary count"
+                    className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
               </div>
-              <Textarea value={requestDraft.description} onChange={(e) => setRequestDraft((prev) => ({ ...prev, description: e.target.value }))} rows={4} placeholder="Description" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-              <Textarea value={requestDraft.impact_description} onChange={(e) => setRequestDraft((prev) => ({ ...prev, impact_description: e.target.value }))} rows={3} placeholder="Impact description" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
-              <Input value={requestDraft.contact_info} onChange={(e) => setRequestDraft((prev) => ({ ...prev, contact_info: e.target.value }))} placeholder="Contact info" className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400" />
+              <div className="space-y-1.5">
+                <Label htmlFor="request-description" className="text-xs font-medium text-slate-700">
+                  Description
+                </Label>
+                <Textarea
+                  id="request-description"
+                  value={requestDraft.description}
+                  onChange={(e) => setRequestDraft((prev) => ({ ...prev, description: e.target.value }))}
+                  rows={4}
+                  placeholder="Description"
+                  className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="request-impact-description" className="text-xs font-medium text-slate-700">
+                  Impact description
+                </Label>
+                <Textarea
+                  id="request-impact-description"
+                  value={requestDraft.impact_description}
+                  onChange={(e) => setRequestDraft((prev) => ({ ...prev, impact_description: e.target.value }))}
+                  rows={3}
+                  placeholder="Impact description"
+                  className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="request-contact-info" className="text-xs font-medium text-slate-700">
+                  Contact info
+                </Label>
+                <Input
+                  id="request-contact-info"
+                  value={requestDraft.contact_info}
+                  onChange={(e) => setRequestDraft((prev) => ({ ...prev, contact_info: e.target.value }))}
+                  placeholder="Contact info"
+                  className="border-blue-200 bg-white text-slate-900 placeholder:text-slate-400"
+                />
+              </div>
               <div className="flex flex-wrap gap-3">
                 <Button onClick={saveRequest} disabled={savingRequest} className="bg-cyan-600 hover:bg-cyan-500"><PencilLine className="mr-2 h-4 w-4" />{savingRequest ? 'Saving...' : 'Save changes'}</Button>
                 <Button onClick={deleteRequest} disabled={deletingRequest} variant="destructive"><Trash2 className="mr-2 h-4 w-4" />{deletingRequest ? 'Deleting...' : 'Delete request'}</Button>

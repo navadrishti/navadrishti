@@ -48,7 +48,6 @@ export function OfferFullDetails({ offer }: { offer: ServiceOffer }) {
 export function RequestFullDetails({ request }: { request: AdminServiceRequest }) {
   if (!request) return null;
   const requirements = parseJsonObject(request.requirements);
-  const projectContext = parseJsonObject(request.project_context);
   const fundingTarget = request.target_amount ?? requirements.funding_target_inr;
 
   return (
@@ -58,6 +57,7 @@ export function RequestFullDetails({ request }: { request: AdminServiceRequest }
           items={[
             { label: 'Request ID', value: formatAdminDetailValue(request.id) },
             { label: 'Title', value: formatAdminDetailValue(request.title) },
+            { label: 'Description', value: formatAdminDetailValue(request.description) },
             { label: 'Status', value: formatAdminDetailValue(request.status) },
             { label: 'Category', value: formatAdminDetailValue(request.category) },
             { label: 'Request type', value: formatAdminDetailValue(request.request_type || requirements.request_type) },
@@ -86,14 +86,6 @@ export function RequestFullDetails({ request }: { request: AdminServiceRequest }
               { label: 'Funds remaining (INR)', value: formatAdminDetailValue(request.remaining_amount) },
             ]}
           />
-        </AdminDetailSection>
-      ) : null}
-
-      {Object.keys(projectContext).length > 0 ? (
-        <AdminDetailSection title="Project context">
-          <pre className="max-h-40 overflow-auto rounded-md border bg-white p-3 text-xs text-slate-700">
-            {JSON.stringify(projectContext, null, 2)}
-          </pre>
         </AdminDetailSection>
       ) : null}
     </div>
@@ -152,16 +144,38 @@ export function CampaignFullDetails({ campaign }: { campaign: AdminCampaign }) {
       </AdminDetailSection>
       {Object.keys(impactMetrics).length > 0 ? (
         <AdminDetailSection title="Impact metrics">
-          <pre className="max-h-40 overflow-auto rounded-md border bg-white p-3 text-xs text-slate-700">
-            {JSON.stringify(impactMetrics, null, 2)}
-          </pre>
+          <AdminDetailItems
+            items={Object.entries(impactMetrics).map(([key, val]) => ({
+              label: key.replace(/_/g, ' '),
+              value: formatAdminDetailValue(val as string | number | boolean | null | undefined),
+            }))}
+          />
         </AdminDetailSection>
       ) : null}
       {Array.isArray(campaign.milestones) && campaign.milestones.length > 0 ? (
         <AdminDetailSection title="Milestones">
-          <pre className="max-h-40 overflow-auto rounded-md border bg-white p-3 text-xs text-slate-700">
-            {JSON.stringify(campaign.milestones, null, 2)}
-          </pre>
+          <div className="space-y-3">
+            {campaign.milestones.map((milestone, index) => {
+              if (milestone && typeof milestone === 'object' && !Array.isArray(milestone)) {
+                const entries = Object.entries(milestone as Record<string, unknown>);
+                return (
+                  <div key={index} className="space-y-2 rounded-md border border-blue-100 bg-white p-3">
+                    {campaign.milestones && Object.keys(campaign.milestones).length > 1 ? (
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Milestone {index + 1}
+                      </p>
+                    ) : null}
+                    <AdminDetailItems
+                      items={entries.map(([key, val]) => ({
+                        label: key,
+                        value: formatAdminDetailValue(val as string | number | boolean | null | undefined),
+                      }))}
+                    />
+                  </div>
+                );
+              }
+            })}
+          </div>
         </AdminDetailSection>
       ) : null}
     </div>

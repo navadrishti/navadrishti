@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -389,26 +390,36 @@ export function UsersPanel({ users, state }: { users: AdminUserItem[]; state: Us
               ) : null}
               <UserFullDetails user={selectedUser} />
               <div className="grid gap-3 md:grid-cols-2">
-                <Select value={userDraft.user_type} onValueChange={(value) => setUserDraft((prev) => ({ ...prev, user_type: value as UserDraft['user_type'] }))}>
-                  <SelectTrigger className="border-blue-200 bg-white text-slate-900">
-                    <SelectValue placeholder="User type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {userTypeOptions.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select value={userDraft.verification_status} onValueChange={(value) => setUserDraft((prev) => ({ ...prev, verification_status: value as UserDraft['verification_status'] }))}>
-                  <SelectTrigger className="border-blue-200 bg-white text-slate-900">
-                    <SelectValue placeholder="Verification status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {verificationStatusOptions.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className="space-y-1.5">
+                  <Label htmlFor="user-type" className="text-xs font-medium text-slate-700">
+                    User type
+                  </Label>
+                  <Select value={userDraft.user_type} onValueChange={(value) => setUserDraft((prev) => ({ ...prev, user_type: value as UserDraft['user_type'] }))}>
+                    <SelectTrigger id="user-type" className="border-blue-200 bg-white text-slate-900">
+                      <SelectValue placeholder="User type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {userTypeOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="user-verification-status" className="text-xs font-medium text-slate-700">
+                    Verification status
+                  </Label>
+                  <Select value={userDraft.verification_status} onValueChange={(value) => setUserDraft((prev) => ({ ...prev, verification_status: value as UserDraft['verification_status'] }))}>
+                    <SelectTrigger id="user-verification-status" className="border-blue-200 bg-white text-slate-900">
+                      <SelectValue placeholder="Verification status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {verificationStatusOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <div className="flex flex-wrap gap-3">
                 <Button onClick={saveUser} disabled={savingUser || moderatingUser} className="bg-udaan-blue hover:bg-udaan-blue/90"><PencilLine className="mr-2 h-4 w-4" />{savingUser ? 'Saving...' : 'Save changes'}</Button>
