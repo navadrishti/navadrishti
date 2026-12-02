@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isCompanyCaAssignedToProject } from '@/lib/company-ca';
 import { supabase } from '@/lib/db';
-import { findAuthUser, getAuthUserFromRequest, hasActiveCASession, getCompanyCAFromRequest, authErrorResponse } from '@/lib/server-auth';
+import { findAuthUser, getAuthUserFromRequest, hasActiveCASession, getCompanyCAFromRequest, authErrorResponse, hasCompanyCaPermission } from '@/lib/server-auth';
 import type { UserData } from '@/lib/auth';
 import type { Tables } from '@/lib/database.types';
 import { isProjectFinancialLead } from '@/lib/csr-agent/project-financial-access';
@@ -13,29 +13,33 @@ type ProjectViewer = {
   isPlatformCA: boolean;
   companyCACompanyUserId: number | null;
   companyCALoginUserId: number | null;
+  companyCAPermissions: Record<string, unknown> | null;
   user: UserData | null;
 };
 
 async function resolveProjectViewer(request: NextRequest): Promise<ProjectViewer | null> {
   const ngo = await resolveNgoProjectViewer(request);
   if (ngo) {
-    return { isPlatformCA: false, companyCACompanyUserId: null, companyCALoginUserId: null, user: ngo };
+    return { isPlatformCA: false, companyCACompanyUserId: null, companyCALoginUserId: null, companyCAPermissions: null, user: ngo };
   }
   if (await hasActiveCASession(request)) {
     return {
       isPlatformCA: true,
       companyCACompanyUserId: null,
       companyCALoginUserId: null,
+      companyCAPermissions: null,
       user: null,
     };
   }
 
   let companyCACompanyUserId: number | null = null;
   let companyCALoginUserId: number | null = null;
+  let companyCAPermissions: Record<string, unknown> | null = null;
   try {
     const companyCA = await getCompanyCAFromRequest(request);
     companyCACompanyUserId = companyCA.identity.company_user_id;
     companyCALoginUserId = companyCA.user.id;
+    companyCAPermissions = companyCA.identity.permissions;
   } catch {
     // Fall through to user token auth.
   }
@@ -45,7 +49,7 @@ async function resolveProjectViewer(request: NextRequest): Promise<ProjectViewer
     return null;
   }
 
-  return { isPlatformCA: false, companyCACompanyUserId, companyCALoginUserId, user };
+  return { isPlatformCA: false, companyCACompanyUserId, companyCALoginUserId, companyCAPermissions, user };
 }
 
 async function canAccessProject(
@@ -101,6 +105,20 @@ export async function GET(
 
     if (!(await canAccessProject(viewer, project))) {
       return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });
+    }
+    // Project assignment grants project visibility, not automatic audit-history access.
+    // Company Evidence Verifiers need the separate can_view_audit permission.
+    if (
+      viewer.companyCACompanyUserId !== null &&
+      !hasCompanyCaPermission(
+        { permissions: viewer.companyCAPermissions ?? {} },
+        'can_view_audit'
+      )
+    ) {
+      return NextResponse.json(
+        { error: 'Evidence Verifier does not have permission to view audit history' },
+        { status: 403 }
+      );
     }
     if (viewer.user?.user_type === 'ngo' && !viewer.isPlatformCA &&
         viewer.companyCACompanyUserId === null && !isProjectFinancialLead(project, viewer.user.id)) {
