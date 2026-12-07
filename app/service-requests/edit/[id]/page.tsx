@@ -34,6 +34,7 @@ export default function EditServiceRequestPage({ params }: { params: Promise<{ i
   const userId = user?.id
   const userType = user?.user_type
   const [loading, setLoading] = useState(true)
+  const [userServiceRequest, setUserServiceRequest] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [mainUploadProgress, setMainUploadProgress] = useState<UploadProgressState | null>(null)
   const [formData, setFormData] = useState({
@@ -97,6 +98,16 @@ export default function EditServiceRequestPage({ params }: { params: Promise<{ i
         }
 
         const req = data.data
+        const userOwnsServiceRequest = req.ngo_id === userId 
+
+        if (!userOwnsServiceRequest) {
+          toast.error('Error', { description: readApiError(data, 'You don’t have authorization required to access this page.') })
+          router.replace('/service-requests')
+          return
+        }
+
+        setUserServiceRequest(true)
+
         const requirements = parseJsonObject(req.requirements)
 
         const requestProject = req.project || requirements?.project?.project || null
@@ -327,184 +338,186 @@ export default function EditServiceRequestPage({ params }: { params: Promise<{ i
     <div className="min-h-screen bg-background">
       <Header />
 
-      <div className="container mx-auto px-4 py-6 sm:py-8">
-        <div className="mb-6">
-          <Button variant="ghost" onClick={() => router.back()} className="w-full justify-start px-0 text-udaan-blue hover:text-gram-ink hover:bg-transparent active:bg-transparent focus-visible:bg-transparent focus-visible:ring-0 sm:w-auto">
-            <ArrowLeft size={20} className="mr-2" />
-            Back
-          </Button>
-        </div>
+      {userServiceRequest && 
+        <div className="container mx-auto px-4 py-6 sm:py-8">
+          <div className="mb-6">
+            <Button variant="ghost" onClick={() => router.back()} className="w-full justify-start px-0 text-udaan-blue hover:text-gram-ink hover:bg-transparent active:bg-transparent focus-visible:bg-transparent focus-visible:ring-0 sm:w-auto">
+              <ArrowLeft size={20} className="mr-2" />
+              Back
+            </Button>
+          </div>
 
-        <div className="mx-auto w-full max-w-4xl">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-2xl">Edit Execution Need</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <div>
-                  <Label htmlFor="title">Need Title *</Label>
-                  <Input id="title" value={formData.title} onChange={(e) => handleInput('title', e.target.value)} required />
-                </div>
+          <div className="mx-auto w-full max-w-4xl">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-2xl">Edit Execution Need</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleSubmit} className="space-y-6">
+                  <div>
+                    <Label htmlFor="title">Need Title *</Label>
+                    <Input id="title" value={formData.title} onChange={(e) => handleInput('title', e.target.value)} required />
+                  </div>
 
-                <div>
-                  <Label htmlFor="description">Description *</Label>
-                  <Textarea id="description" value={formData.description} onChange={(e) => handleInput('description', e.target.value)} rows={4} required />
-                </div>
+                  <div>
+                    <Label htmlFor="description">Description *</Label>
+                    <Textarea id="description" value={formData.description} onChange={(e) => handleInput('description', e.target.value)} rows={4} required />
+                  </div>
 
-                <div>
-                  <Label htmlFor="images">Images</Label>
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-                    <label className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md cursor-pointer hover:bg-gram-page focus:outline-none focus:ring-2 focus:ring-udaan-blue/30">
-                      Choose files
-                      <input id="main-need-images" type="file" accept="image/*" multiple className="sr-only" onChange={(event) => void handleMainNeedUpload(event.target.files)} />
-                    </label>
-                    <div className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="text-sm text-gray-600">{parseImageUrls(formData.images).length > 0 ? `${parseImageUrls(formData.images).length} file(s) selected` : 'No files chosen'}</span>
-                      {mainUploadProgress?.active && (
-                        <div className="flex items-center gap-2">
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200 sm:w-40">
-                            <div
-                              className="h-full rounded-full bg-udaan-blue transition-all"
-                              style={{ width: `${Math.max(5, (mainUploadProgress.current / Math.max(1, mainUploadProgress.total)) * 100)}%` }}
-                            />
+                  <div>
+                    <Label htmlFor="images">Images</Label>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+                      <label className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md cursor-pointer hover:bg-gram-page focus:outline-none focus:ring-2 focus:ring-udaan-blue/30">
+                        Choose files
+                        <input id="main-need-images" type="file" accept="image/*" multiple className="sr-only" onChange={(event) => void handleMainNeedUpload(event.target.files)} />
+                      </label>
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className="text-sm text-gray-600">{parseImageUrls(formData.images).length > 0 ? `${parseImageUrls(formData.images).length} file(s) selected` : 'No files chosen'}</span>
+                        {mainUploadProgress?.active && (
+                          <div className="flex items-center gap-2">
+                            <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200 sm:w-40">
+                              <div
+                                className="h-full rounded-full bg-udaan-blue transition-all"
+                                style={{ width: `${Math.max(5, (mainUploadProgress.current / Math.max(1, mainUploadProgress.total)) * 100)}%` }}
+                              />
+                            </div>
+                            <span className="shrink-0 text-xs text-gray-500">{mainUploadProgress.current}/{mainUploadProgress.total}</span>
                           </div>
-                          <span className="shrink-0 text-xs text-gray-500">{mainUploadProgress.current}/{mainUploadProgress.total}</span>
-                        </div>
-                      )}
+                        )}
+                      </div>
+                    </div>
+
+                    {parseImageUrls(formData.images).length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-3">
+                        {parseImageUrls(formData.images).map((url) => (
+                          <div key={url} className="relative h-20 w-20 overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+                            {/* eslint-disable-next-line @next/next/no-img-element -- previews freshly uploaded URLs that may not match images.remotePatterns */}
+                            <img src={url} alt="uploaded" className="h-full w-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => setFormData((prev) => ({ ...prev, images: removeImageUrl(prev.images, url) }))}
+                              className="absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-white hover:bg-red-600"
+                              aria-label="Remove image"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <p className="mt-1 text-xs text-muted-foreground">Leave blank to show the no-image placeholder on request cards.</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <Label htmlFor="request_type">Need Type *</Label>
+                      <StyledSelect
+                        value={formData.request_type}
+                        options={SERVICE_REQUEST_CATEGORIES}
+                        placeholder="Select need type"
+                        onValueChange={(value) => {
+                          handleInput('request_type', value)
+                          handleInput('category', value)
+                        }}
+                      />
+                    </div>
+
+                    <div>
+                      <Label htmlFor="beneficiary_count">Beneficiary Count *</Label>
+                      <Input
+                        id="beneficiary_count"
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={formData.beneficiary_count}
+                        onChange={(e) => handleInput('beneficiary_count', e.target.value)}
+                        placeholder="e.g., 300"
+                        required
+                      />
                     </div>
                   </div>
 
-                  {parseImageUrls(formData.images).length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-3">
-                      {parseImageUrls(formData.images).map((url) => (
-                        <div key={url} className="relative h-20 w-20 overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
-                          {/* eslint-disable-next-line @next/next/no-img-element -- previews freshly uploaded URLs that may not match images.remotePatterns */}
-                          <img src={url} alt="uploaded" className="h-full w-full object-cover" />
-                          <button
-                            type="button"
-                            onClick={() => setFormData((prev) => ({ ...prev, images: removeImageUrl(prev.images, url) }))}
-                            className="absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-white hover:bg-red-600"
-                            aria-label="Remove image"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <p className="mt-1 text-xs text-muted-foreground">Leave blank to show the no-image placeholder on request cards.</p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <Label htmlFor="request_type">Need Type *</Label>
-                    <StyledSelect
-                      value={formData.request_type}
-                      options={SERVICE_REQUEST_CATEGORIES}
-                      placeholder="Select need type"
-                      onValueChange={(value) => {
-                        handleInput('request_type', value)
-                        handleInput('category', value)
-                      }}
-                    />
-                  </div>
-
-                  <div>
-                    <Label htmlFor="beneficiary_count">Beneficiary Count *</Label>
-                    <Input
-                      id="beneficiary_count"
-                      type="number"
-                      min="1"
-                      step="1"
-                      value={formData.beneficiary_count}
-                      onChange={(e) => handleInput('beneficiary_count', e.target.value)}
-                      placeholder="e.g., 300"
+                    <Label htmlFor="impact_description">Impact Description *</Label>
+                    <Textarea
+                      id="impact_description"
+                      value={formData.impact_description}
+                      onChange={(e) => handleInput('impact_description', e.target.value)}
+                      rows={3}
                       required
                     />
                   </div>
-                </div>
 
-                <div>
-                  <Label htmlFor="impact_description">Impact Description *</Label>
-                  <Textarea
-                    id="impact_description"
-                    value={formData.impact_description}
-                    onChange={(e) => handleInput('impact_description', e.target.value)}
-                    rows={3}
-                    required
-                  />
-                </div>
-
-                {formData.request_type === 'Material Need' && (
-                  <div className="rounded-lg border p-4 space-y-4">
-                    <div>
-                      <h3 className="font-semibold">Material Details</h3>
-                      <p className="text-sm text-muted-foreground">Describe the exact items and delivery quantity.</p>
-                    </div>
-                    <div className="grid gap-4 md:grid-cols-2">
+                  {formData.request_type === 'Material Need' && (
+                    <div className="rounded-lg border p-4 space-y-4">
                       <div>
-                        <Label htmlFor="material_items">Items Needed *</Label>
-                        <Input id="material_items" value={formData.material_items} onChange={(e) => handleInput('material_items', e.target.value)} placeholder="e.g., books, notebooks, uniforms" required />
+                        <h3 className="font-semibold">Material Details</h3>
+                        <p className="text-sm text-muted-foreground">Describe the exact items and delivery quantity.</p>
+                      </div>
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <div>
+                          <Label htmlFor="material_items">Items Needed *</Label>
+                          <Input id="material_items" value={formData.material_items} onChange={(e) => handleInput('material_items', e.target.value)} placeholder="e.g., books, notebooks, uniforms" required />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {formData.request_type === 'Skill / Service Need' && (
-                  <div className="rounded-lg border p-4 space-y-4">
-                    <div>
-                      <h3 className="font-semibold">Skill / Service Details</h3>
-                      <p className="text-sm text-muted-foreground">Define the role, headcount, and duration clearly.</p>
-                    </div>
-                    <div className="grid gap-4 md:grid-cols-2">
+                  {formData.request_type === 'Skill / Service Need' && (
+                    <div className="rounded-lg border p-4 space-y-4">
                       <div>
-                        <Label htmlFor="skill_role">Role Needed *</Label>
-                        <Input id="skill_role" value={formData.skill_role} onChange={(e) => handleInput('skill_role', e.target.value)} placeholder="e.g., Mathematics teacher" required />
+                        <h3 className="font-semibold">Skill / Service Details</h3>
+                        <p className="text-sm text-muted-foreground">Define the role, headcount, and duration clearly.</p>
                       </div>
-                      <div className="md:col-span-2">
-                        <Label htmlFor="skill_duration">Duration *</Label>
-                        <Input id="skill_duration" value={formData.skill_duration} onChange={(e) => handleInput('skill_duration', e.target.value)} placeholder="e.g., 1 month" required />
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <div>
+                          <Label htmlFor="skill_role">Role Needed *</Label>
+                          <Input id="skill_role" value={formData.skill_role} onChange={(e) => handleInput('skill_role', e.target.value)} placeholder="e.g., Mathematics teacher" required />
+                        </div>
+                        <div className="md:col-span-2">
+                          <Label htmlFor="skill_duration">Duration *</Label>
+                          <Input id="skill_duration" value={formData.skill_duration} onChange={(e) => handleInput('skill_duration', e.target.value)} placeholder="e.g., 1 month" required />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {formData.request_type === 'Infrastructure Project' && (
-                  <div className="rounded-lg border p-4 space-y-4">
-                    <div>
-                      <h3 className="font-semibold">Infrastructure Scope</h3>
-                      <p className="text-sm text-muted-foreground">Summarize the execution scope and budget target.</p>
-                    </div>
-                    <div className="grid gap-4 md:grid-cols-2">
-                      <div className="md:col-span-2">
-                        <Label htmlFor="infrastructure_scope">Scope *</Label>
-                        <Textarea id="infrastructure_scope" value={formData.infrastructure_scope} onChange={(e) => handleInput('infrastructure_scope', e.target.value)} placeholder="e.g., Build two classrooms and one washroom block." rows={3} required />
+                  {formData.request_type === 'Infrastructure Project' && (
+                    <div className="rounded-lg border p-4 space-y-4">
+                      <div>
+                        <h3 className="font-semibold">Infrastructure Scope</h3>
+                        <p className="text-sm text-muted-foreground">Summarize the execution scope and budget target.</p>
+                      </div>
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <div className="md:col-span-2">
+                          <Label htmlFor="infrastructure_scope">Scope *</Label>
+                          <Textarea id="infrastructure_scope" value={formData.infrastructure_scope} onChange={(e) => handleInput('infrastructure_scope', e.target.value)} placeholder="e.g., Build two classrooms and one washroom block." rows={3} required />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                <div className="flex flex-col gap-3 pt-4 sm:flex-row">
-                  <Button type="submit" disabled={submitting} className="w-full flex-1">
-                    {submitting ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Updating...
-                      </>
-                    ) : (
-                      'Update Need'
-                    )}
-                  </Button>
-                  <Button type="button" variant="outline" onClick={() => router.back()} className="w-full flex-1">
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
+                  <div className="flex flex-col gap-3 pt-4 sm:flex-row">
+                    <Button type="submit" disabled={submitting} className="w-full flex-1">
+                      {submitting ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Updating...
+                        </>
+                      ) : (
+                        'Update Need'
+                      )}
+                    </Button>
+                    <Button type="button" variant="outline" onClick={() => router.back()} className="w-full flex-1">
+                      Cancel
+                    </Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          </div>
         </div>
-      </div>
+      }
     </div>
   )
 }
