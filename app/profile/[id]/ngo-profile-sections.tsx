@@ -39,6 +39,7 @@ export function NgoProfileSections({
         <div className="grid gap-4 md:grid-cols-2">
           <InfoRow label="User type" value={formatUserType(profile.user_type)} />
           <InfoRow label="Schedule VII" value={scheduleViiSector || undefined} />
+          <InfoRow label="Registered office address" value={ngo?.office_address || undefined} />
           <InfoRow
             label="Coverage"
             value={
@@ -48,20 +49,24 @@ export function NgoProfileSections({
             }
           />
           <InfoRow label="Volunteer capacity" value={volunteerCapacityText === "Not set" ? undefined : volunteerCapacityText} />
-          <InfoRow label="Registration type" value={ngo?.registration_type || undefined} />
-          <InfoRow label="Registration number" value={ngo?.registration_number || undefined} />
-          <InfoRow label="Registered office address" value={ngo?.office_address || undefined} />
-          <InfoRow label="FCRA number" value={ngo?.fcra_number || undefined} />
-          <InfoRow
-            label="FCRA expiry"
-            value={
-              ngo?.fcra_expiry_date
-                ? formatDisplayDate(ngo.fcra_expiry_date)
-                : fcraExpiryRecord
-                  ? formatDisplayDate(fcraExpiryRecord.valid_until)
-                  : undefined
-            }
-          />
+          
+          {profile.verification_status === "verified" && 
+            <>
+              <InfoRow label="Registration type" value={ngo?.registration_type || undefined} />
+              <InfoRow label="Registration number" value={ngo?.registration_number || undefined} />
+              <InfoRow label="FCRA number" value={ngo?.fcra_number || undefined} />
+              <InfoRow
+                label="FCRA expiry"
+                value={
+                  ngo?.fcra_expiry_date
+                    ? formatDisplayDate(ngo.fcra_expiry_date)
+                    : fcraExpiryRecord
+                      ? formatDisplayDate(fcraExpiryRecord.valid_until)
+                      : undefined
+                }
+              />
+            </>
+          }
           <InfoRow
             label="Founded"
             value={ngo?.founded ? String(ngo.founded) : undefined}
