@@ -104,7 +104,7 @@ export async function applyCAVerificationAction(options: {
     type === 'companies'
       ? `${baseColumns}, company_name`
       : type === 'ngos'
-        ? `${baseColumns}, ngo_name`
+        ? `${baseColumns}, ngo_name, registration_type`
         : `${baseColumns}, aadhaar_verified, pan_verified, aadhaar_verified_at, pan_verified_at`
 
   const { data: rowData, error: fetchError } = await supabase
@@ -272,7 +272,12 @@ export async function applyCAVerificationAction(options: {
       document_expiry_unverified_at: null,
       document_expiry_unverified_docs: null,
     }
-    nextProfileData = allotCaComplianceTags(nextProfileData, compliance_tags).profileData
+    nextProfileData = allotCaComplianceTags(nextProfileData, compliance_tags, {
+      registrationType:
+        rowRecord.registration_type ||
+        parseJsonObject(typeBlock.entered_fields).registration_type ||
+        nextProfileData.registration_type,
+    }).profileData
   }
 
   let caBadgeNumber: string | null = null

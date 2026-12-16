@@ -1,4 +1,4 @@
-import type { CaComplianceTagOption } from '@/lib/auth'
+import type { CaComplianceTagKey, CaComplianceTagOption } from '@/lib/auth'
 import type { CAFieldComparison, CAReviewDocument } from '@/lib/ca-review-types'
 
 export type CAReviewEntityType = 'individuals' | 'companies' | 'ngos'
@@ -35,6 +35,6 @@ export type CAReviewItem = {
   csr1_expiry?: string
   registration_type?: string
   reverification_pending?: boolean
-  allotted_compliance_tags?: string[]
+  allotted_compliance_tags?: CaComplianceTagKey[]
   compliance_tag_options?: CaComplianceTagOption[]
 }

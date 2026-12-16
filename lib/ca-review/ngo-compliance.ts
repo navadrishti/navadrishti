@@ -1,8 +1,8 @@
 import {
-  CA_COMPLIANCE_TAG_KEYS,
+  NGO_CERTIFICATE_TAG_KEYS,
   listCaComplianceTagOptions,
   normalizeExpiryDate,
-  type CaComplianceTagKey,
+  type NgoCertificateTagKey,
 } from '@/lib/auth'
 import type { CAReviewDocument } from '@/lib/ca-review-types'
 import { parseJsonObject } from '@/lib/utils'
@@ -22,7 +22,7 @@ const OCR_EXPIRY_LABELS = [
   'CSR-1 Expiry',
 ]
 
-const CERT_DOC_KEYS: Record<CaComplianceTagKey, string[]> = {
+const CERT_DOC_KEYS: Record<NgoCertificateTagKey, string[]> = {
   twelve_a: ['ngoTwelveACertificate', 'twelve_a'],
   eighty_g: ['ngoEightyGCertificate', 'eighty_g'],
   csr1: ['ngoCsr1Certificate', 'csr1'],
@@ -40,8 +40,8 @@ function latestCertificate(documents: CAReviewDocument[], keys: string[]) {
 }
 
 export function ngoOcrExpiries(documents: CAReviewDocument[]) {
-  const result: Partial<Record<CaComplianceTagKey, string>> = {}
-  for (const key of CA_COMPLIANCE_TAG_KEYS) {
+  const result: Partial<Record<NgoCertificateTagKey, string>> = {}
+  for (const key of NGO_CERTIFICATE_TAG_KEYS) {
     const doc = latestCertificate(documents, CERT_DOC_KEYS[key])
     if (!doc) continue
     const expiry = pickOcrExpiryDate(doc)
@@ -52,6 +52,7 @@ export function ngoOcrExpiries(documents: CAReviewDocument[]) {
 
 function ngoTagOptionsFromItem(item: Record<string, unknown>, documents: CAReviewDocument[]) {
   return listCaComplianceTagOptions({
+    registrationType: item.registration_type,
     numbers: {
       twelve_a: item.twelve_a,
       eighty_g: item.eighty_g,

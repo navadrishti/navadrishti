@@ -32,6 +32,7 @@ export function BasicInformationCard({ item, type }: { item: CAReviewItem; type:
           {type === 'ngos' && (
             <>
               <ReviewField label="NGO Name" value={item.ngo_name} />
+              <ReviewField label="Registration Type" value={item.registration_type} />
               <ReviewField label="Registration Number" value={item.registration_number} />
               <ReviewField label="FCRA Number" value={item.fcra_number} />
               <ExpiryReviewField label="FCRA Expiry" value={item.fcra_expiry} />

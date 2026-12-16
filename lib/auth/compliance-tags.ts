@@ -7,7 +7,16 @@ import {
   normalizeExpiryDate,
 } from './document-expiry';
 
-export const CA_COMPLIANCE_TAG_KEYS = ['twelve_a', 'eighty_g', 'csr1', 'fcra'] as const;
+export const NGO_CERTIFICATE_TAG_KEYS = ['twelve_a', 'eighty_g', 'csr1', 'fcra'] as const;
+export type NgoCertificateTagKey = (typeof NGO_CERTIFICATE_TAG_KEYS)[number];
+
+export const NGO_REGISTRATION_TYPE_TAG_KEYS = ['trust', 'society', 'section_8'] as const;
+export type NgoRegistrationTypeTagKey = (typeof NGO_REGISTRATION_TYPE_TAG_KEYS)[number];
+
+export const CA_COMPLIANCE_TAG_KEYS = [
+  ...NGO_CERTIFICATE_TAG_KEYS,
+  ...NGO_REGISTRATION_TYPE_TAG_KEYS,
+] as const;
 export type CaComplianceTagKey = (typeof CA_COMPLIANCE_TAG_KEYS)[number];
 
 export const CA_COMPLIANCE_TAG_LABELS: Record<CaComplianceTagKey, string> = {
@@ -15,7 +24,26 @@ export const CA_COMPLIANCE_TAG_LABELS: Record<CaComplianceTagKey, string> = {
   eighty_g: '80G',
   csr1: 'CSR-1',
   fcra: 'FCRA',
+  trust: 'Trust',
+  society: 'Society',
+  section_8: 'Section 8',
 };
+
+export function isNgoRegistrationTypeTagKey(key: unknown): key is NgoRegistrationTypeTagKey {
+  return (NGO_REGISTRATION_TYPE_TAG_KEYS as readonly string[]).includes(String(key));
+}
+
+export function registrationTypeToComplianceTagKey(value: unknown): NgoRegistrationTypeTagKey | null {
+  const text = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
+  if (!text) return null;
+  if (text.includes('trust')) return 'trust';
+  if (text.includes('society')) return 'society';
+  if (text.includes('section8')) return 'section_8';
+  return null;
+}
 
 export type CaComplianceTagOption = {
   key: CaComplianceTagKey;
@@ -51,6 +79,11 @@ function normalizeCaComplianceTagKey(value: unknown): CaComplianceTagKey | null 
   }
   if (key === 'csr1' || key === 'csr_1') return 'csr1';
   if (key === 'fcra') return 'fcra';
+  if (key === 'trust') return 'trust';
+  if (key === 'society') return 'society';
+  if (key === 'section_8' || key === 'section8' || key === 'section_8_company' || key === 'section8_company') {
+    return 'section_8';
+  }
   return null;
 }
 
@@ -92,29 +125,76 @@ function buildCaComplianceTagOption(
   };
 }
 
+function buildRegistrationTypeTagOption(
+  key: NgoRegistrationTypeTagKey,
+  selectedRegistrationType: NgoRegistrationTypeTagKey | null
+): CaComplianceTagOption {
+  if (!selectedRegistrationType) {
+    return {
+      key,
+      label: CA_COMPLIANCE_TAG_LABELS[key],
+      present: false,
+      expired: false,
+      eligible: false,
+      expiry: null,
+      days_remaining: null,
+      reason: 'No registration type on file',
+    };
+  }
+
+  const matches = selectedRegistrationType === key;
+  return {
+    key,
+    label: CA_COMPLIANCE_TAG_LABELS[key],
+    present: matches,
+    expired: false,
+    eligible: matches,
+    expiry: null,
+    days_remaining: null,
+    reason: matches
+      ? `Selected NGO registration type: ${CA_COMPLIANCE_TAG_LABELS[key]}. Verify and tick to allot.`
+      : `Selected NGO registration type ${CA_COMPLIANCE_TAG_LABELS[selectedRegistrationType]} does not match.`,
+  };
+}
+
 export function listCaComplianceTagOptions(args: {
   numbers?: Partial<Record<CaComplianceTagKey, unknown>>;
   expiries?: Partial<Record<CaComplianceTagKey, unknown>>;
   documentsPresent?: Partial<Record<CaComplianceTagKey, boolean>>;
+  registrationType?: unknown;
 }): CaComplianceTagOption[] {
+  const selectedRegistrationType = registrationTypeToComplianceTagKey(args.registrationType);
   return CA_COMPLIANCE_TAG_KEYS.map((key) =>
-    buildCaComplianceTagOption(
-      key,
-      hasNgoText(args.numbers?.[key]) || Boolean(args.documentsPresent?.[key]),
-      args.expiries?.[key]
-    )
+    isNgoRegistrationTypeTagKey(key)
+      ? buildRegistrationTypeTagOption(key, selectedRegistrationType)
+      : buildCaComplianceTagOption(
+          key,
+          hasNgoText(args.numbers?.[key]) || Boolean(args.documentsPresent?.[key]),
+          args.expiries?.[key]
+        )
   );
 }
 
-export function listCaComplianceTagOptionsFromProfile(profileData: unknown): CaComplianceTagOption[] {
+export function listCaComplianceTagOptionsFromProfile(
+  profileData: unknown,
+  options?: { registrationType?: unknown }
+): CaComplianceTagOption[] {
   const data = parseJsonObject(profileData);
   const expiries = getDocumentExpiries(profileData);
   const ngoBlock = parseJsonObject(parseJsonObject(data.verification_documents).ngo);
   const entered = parseJsonObject(ngoBlock.entered_fields);
+  const stagedDetails = parseJsonObject(ngoBlock.reverification_details);
   const verificationDocs = parseJsonObject(ngoBlock.documents);
   const complianceDocs = parseJsonObject(data.compliance_documents);
+  const registrationType =
+    options?.registrationType ??
+    (data.reverification_pending ? stagedDetails.registration_type : undefined) ??
+    data.registration_type ??
+    entered.registration_type ??
+    parseJsonObject(data.verification_details).registration_type;
 
   return listCaComplianceTagOptions({
+    registrationType,
     numbers: {
       twelve_a: data.twelve_a_number || entered.twelve_a,
       eighty_g: data.eighty_g_number || entered.eighty_g,
@@ -158,9 +238,10 @@ export function sanitizeAllottedCaComplianceTags(
 
 export function allotCaComplianceTags(
   profileData: Record<string, unknown>,
-  selected: unknown
+  selected: unknown,
+  optionsInput?: { registrationType?: unknown }
 ): { profileData: Record<string, unknown>; tags: CaComplianceTagKey[] } {
-  const options = listCaComplianceTagOptionsFromProfile(profileData);
+  const options = listCaComplianceTagOptionsFromProfile(profileData, optionsInput);
   const tags =
     selected === undefined
       ? options.filter((option) => option.eligible).map((option) => option.key)
@@ -185,6 +266,9 @@ function complianceTagExpiryValue(
   profileData: unknown,
   tag: CaComplianceTagKey
 ): unknown {
+  if (isNgoRegistrationTypeTagKey(tag)) {
+    return null;
+  }
   const data = parseJsonObject(profileData);
   const expiries = getDocumentExpiries(profileData);
   if (tag === 'fcra') {
