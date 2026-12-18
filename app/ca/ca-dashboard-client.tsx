@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { CAVerificationReview, caReviewDescription, isCaReviewLocked, type CAReviewItem } from '@/components/ca-verification-review';
+import type { CaComplianceTagKey, CaComplianceTagOption } from '@/lib/auth';
 import { sanitizeCaReviewItem } from '@/lib/ca-review/pack-visibility';
 import { CAReviewHistoryFeed } from '@/components/ca-review-history-feed';
 import type { CAReviewHistoryEntry } from '@/lib/ca-review/history-types';
@@ -52,6 +53,9 @@ interface NGO {
   verification_status: string;
   reverification_pending?: boolean;
   ca_badge_number?: string | null;
+  registration_type?: string;
+  allotted_compliance_tags?: CaComplianceTagKey[];
+  compliance_tag_options?: CaComplianceTagOption[];
 }
 
 type FilterStatus = 'all' | 'pending' | 'verified' | 'history';

@@ -251,7 +251,6 @@ export function registrationTypeToBadgeKind(value: unknown): ComplianceBadgeKind
 
 export function NgoComplianceBadges({
   tags,
-  registrationType,
   size = 'lg',
   className = '',
 }: {
@@ -261,14 +260,7 @@ export function NgoComplianceBadges({
   className?: string
 }) {
   const items: { kind: ComplianceBadgeKind; label: string }[] = []
-  const registrationKind = registrationTypeToBadgeKind(registrationType)
-  if (registrationKind) {
-    items.push({ kind: registrationKind, label: COMPLIANCE_BADGE_META[registrationKind].label })
-  } else if (String(registrationType || '').trim()) {
-    items.push({ kind: 'section_8', label: String(registrationType).trim() })
-  }
-
-  for (const key of ['twelve_a', 'eighty_g', 'csr1', 'fcra'] as const) {
+  for (const key of ['twelve_a', 'eighty_g', 'csr1', 'fcra', 'section_8', 'trust', 'society'] as const) {
     if (Array.isArray(tags) && tags.includes(key)) {
       items.push({ kind: key, label: COMPLIANCE_BADGE_META[key].label })
     }

@@ -99,7 +99,6 @@ export function ProfileHeaderCard({
               {isNgo ? (
                 <NgoComplianceBadges
                   tags={ngo?.ca_compliance_tags}
-                  registrationType={ngo?.registration_type}
                   size="lg"
                   className="max-w-full"
                 />

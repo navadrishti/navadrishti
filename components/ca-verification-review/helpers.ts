@@ -3,7 +3,17 @@ import type { CAFieldComparison, CAReviewDocument } from '@/lib/ca-review-types'
 import type { CAReviewEntityType } from './types'
 
 export function complianceTagBadgeKind(key: string): ComplianceBadgeKind | null {
-  if (key === 'twelve_a' || key === 'eighty_g' || key === 'csr1' || key === 'fcra') return key
+  if (
+    key === 'twelve_a' ||
+    key === 'eighty_g' ||
+    key === 'csr1' ||
+    key === 'fcra' ||
+    key === 'trust' ||
+    key === 'society' ||
+    key === 'section_8'
+  ) {
+    return key
+  }
   return null
 }
 

@@ -1,8 +1,9 @@
 import 'server-only'
 import { readCampaignLocation } from '@/lib/campaign-schema'
 import {
-  CA_COMPLIANCE_TAG_KEYS,
   CA_COMPLIANCE_TAG_LABELS,
+  NGO_CERTIFICATE_TAG_KEYS,
+  NGO_REGISTRATION_TYPE_TAG_KEYS,
   getCaComplianceTagExpiry,
   getCaComplianceTags,
   summarizeDocumentExpiries,
@@ -50,7 +51,7 @@ export function buildNgoCompliancePack(userRow: OrganizationRow) {
   const profile = parseJsonObject(userRow.profile_data)
   const liveTags = new Set(getCaComplianceTags(profile, userRow.verification_status))
   const expirySummary = summarizeDocumentExpiries(profile)
-  const tags = CA_COMPLIANCE_TAG_KEYS.map((key) => {
+  const certificateTags = NGO_CERTIFICATE_TAG_KEYS.map((key) => {
     const expiry = getCaComplianceTagExpiry(profile, key)
     const present = liveTags.has(key)
     return {
@@ -65,8 +66,19 @@ export function buildNgoCompliancePack(userRow: OrganizationRow) {
     }
   })
 
+  const registrationTags = NGO_REGISTRATION_TYPE_TAG_KEYS.filter((key) => liveTags.has(key)).map(
+    (key) => ({
+      key,
+      label: CA_COMPLIANCE_TAG_LABELS[key],
+      present: true,
+      detail: 'Verified NGO registration type on platform',
+    })
+  )
+
+  const tags = [...certificateTags, ...registrationTags]
+
   const gaps: string[] = []
-  for (const tag of tags) {
+  for (const tag of certificateTags) {
     if (!tag.present) gaps.push(`${tag.label} not present as a live CA compliance tag`)
   }
   if (expirySummary.has_expired) gaps.push('One or more compliance certificates are expired')

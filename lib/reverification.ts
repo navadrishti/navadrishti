@@ -269,8 +269,23 @@ export async function approveReverification(
         },
       },
     };
+    const stagedRegistrationType = nonEmptyStrings(stagedDetails, ['registration_type']).registration_type;
+    let registrationType: unknown =
+      stagedRegistrationType ||
+      parseJsonObject(typeBlockAfter.entered_fields).registration_type ||
+      nextProfileData.registration_type;
+    if (!registrationType) {
+      const { data: ngoRow } = await supabase
+        .from('ngo_verifications')
+        .select('registration_type')
+        .eq('user_id', userId)
+        .maybeSingle();
+      registrationType = ngoRow?.registration_type;
+    }
     nextProfileData = dropExpiredCaComplianceTags(nextProfileData).profileData;
-    nextProfileData = allotCaComplianceTags(nextProfileData, complianceTags).profileData;
+    nextProfileData = allotCaComplianceTags(nextProfileData, complianceTags, {
+      registrationType,
+    }).profileData;
   }
 
   const attached = applyCaBadgeToProfile(nextProfileData, userId, {

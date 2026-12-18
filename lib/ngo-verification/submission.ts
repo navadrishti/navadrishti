@@ -56,6 +56,7 @@ function prepareSubmission(existingProfileData: Record<string, unknown>, input: 
     fcra_number: fcraNumber,
     fcra_expiry: fcraExpiry,
     registration_number: input.registrationNumber,
+    registration_type: input.registrationType,
     twelve_a: merged.twelve_a_number,
     eighty_g: merged.eighty_g_number,
     csr1: merged.csr1_registration_number,
