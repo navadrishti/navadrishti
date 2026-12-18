@@ -330,6 +330,7 @@ export async function markCsrProjectCompleted(input: {
       completed_at: completedAt,
     };
     if (!alreadyCompleted) {
+      impactMetrics.volunteer_attendance_outcomes = "pending";
       impactMetrics = withNewsletterHistory(impactMetrics, {
         id: newsletterEventId("campaign_finished", input.campaignId, completedAt),
         kind: "campaign_finished",

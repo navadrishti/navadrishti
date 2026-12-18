@@ -303,7 +303,10 @@ describe('markCsrProjectCompleted', () => {
     expect(byOffer.get(9)?.status).toBe('pending_payment')
     expect(byOffer.get(10)?.status).toBe('completed')
     expect(byOffer.get(11)?.status).toBe('paid')
-    expect(db.store.campaigns[0]).toMatchObject({ status: 'completed', impact_metrics: { note: 'keep', completed_at: completedAt } })
+    expect(db.store.campaigns[0]).toMatchObject({
+      status: 'completed',
+      impact_metrics: { note: 'keep', completed_at: completedAt, volunteer_attendance_outcomes: 'pending' },
+    })
     const offerUpdates = supabaseFake.find('service_offers', 'update')
     expect(offerUpdates).toHaveLength(1)
     expect(eqValue(offerUpdates[0], 'id')).toBe(8)
