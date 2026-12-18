@@ -21,7 +21,9 @@ import {
   createDocumentMap,
   dashboardPathFor,
   documentLabels,
+  getAllDisplayedDocKeys,
   getDetailsError,
+  getDocumentSections,
   getRequiredDocs,
   getUserFormDefaults,
   initialFormData,
@@ -85,7 +87,9 @@ export default function VerificationPage() {
     smoothScrollToElement('verification-top', { offset: 96, delay: 40, duration: 500 });
   }, [success]);
 
+  const documentSections = useMemo(() => getDocumentSections(formData), [formData]);
   const requiredDocs = useMemo(() => getRequiredDocs(formData), [formData]);
+  const allDisplayedDocs = useMemo(() => getAllDisplayedDocKeys(formData), [formData]);
 
   const handleBack = () => {
     const dashboardPath = dashboardPathFor(user?.user_type);
@@ -161,7 +165,7 @@ export default function VerificationPage() {
       }
 
       const uploaded = { ...uploadedUrls };
-      for (const key of requiredDocs) {
+      for (const key of allDisplayedDocs) {
         const file = documentFiles[key];
         if (!file) continue;
         uploaded[key] = await uploadVerificationDocument(file, key, formData.category);
@@ -173,7 +177,7 @@ export default function VerificationPage() {
         throw new Error('Authentication required. Please log in again.');
       }
 
-      const submittedDocuments = requiredDocs.reduce<Record<string, string>>((acc, key) => {
+      const submittedDocuments = allDisplayedDocs.reduce<Record<string, string>>((acc, key) => {
         if (uploaded[key]) {
           acc[key] = uploaded[key];
         }
@@ -381,7 +385,7 @@ export default function VerificationPage() {
 
       {currentStep === 2 && (
         <DocumentsStep
-          documentKeys={requiredDocs}
+          sections={documentSections}
           documentFiles={documentFiles}
           uploadedUrls={uploadedUrls}
           loading={loading}

@@ -9,6 +9,7 @@ import {
   buildNgoDocumentExpiries,
 } from '@/lib/auth';
 import { applyCaBadgeToProfile } from '@/lib/platform-ca-auth';
+import { VERIFICATION_DOCUMENT_LABELS } from '@/lib/kyc/document-labels';
 import { parseJsonObject } from '@/lib/utils';
 import type { Json } from '@/lib/database.types';
 
@@ -27,26 +28,7 @@ const verificationDocKeyByUserType: Record<UserType, string> = {
   company: 'company',
 };
 
-export const reverificationDocumentLabels: Record<string, string> = {
-  individualAadhaar: 'Aadhaar Card',
-  individualPanCard: 'PAN Card',
-  bankStatement: 'Bank Statement (Last 6 months)',
-  ngoRegistrationCertificate: 'Registration Certificate',
-  ngoPanCard: 'PAN Card of NGO',
-  ngoAddressProof: 'Address Proof',
-  ngoTrustOrMoaAoa: 'Trust Deed / MOA / AOA',
-  ngoFcraPhoto: 'FCRA Registration Document',
-  ngoTwelveACertificate: '12A Certificate',
-  ngoEightyGCertificate: '80G Certificate',
-  ngoCsr1Certificate: 'CSR-1 Certificate',
-  companyIncorporationCertificate: 'Certificate of Incorporation',
-  companyPanCard: 'PAN Card of Company',
-  companyGstCertificate: 'GST Certificate',
-  companyAddressProof: 'Company Address Proof',
-  twelve_a: '12A Certificate',
-  eighty_g: '80G Certificate',
-  csr1: 'CSR-1 Certificate',
-};
+export const reverificationDocumentLabels: Record<string, string> = VERIFICATION_DOCUMENT_LABELS;
 
 function getVerificationTypeKey(userType: string): string | null {
   if (userType === 'individual' || userType === 'ngo' || userType === 'company') {

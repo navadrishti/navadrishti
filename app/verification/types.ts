@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
+import type { NgoKycConditionKey, NgoUploadDocumentKey } from '@/lib/ngo-verification/checklist';
 
 export type VerificationCategory = 'individual' | 'ngo' | 'company';
 export type Step = 1 | 2;
@@ -9,18 +10,11 @@ export type DocumentKey =
   | 'individualAadhaar'
   | 'individualPanCard'
   | 'bankStatement'
-  | 'ngoRegistrationCertificate'
-  | 'ngoPanCard'
-  | 'ngoAddressProof'
-  | 'ngoTrustOrMoaAoa'
-  | 'ngoFcraPhoto'
-  | 'ngoTwelveACertificate'
-  | 'ngoEightyGCertificate'
-  | 'ngoCsr1Certificate'
   | 'companyIncorporationCertificate'
   | 'companyPanCard'
   | 'companyGstCertificate'
-  | 'companyAddressProof';
+  | 'companyAddressProof'
+  | NgoUploadDocumentKey;
 
 export interface VerificationFormData {
   entityName: string;
@@ -31,15 +25,20 @@ export interface VerificationFormData {
   aadhaarNumber: string;
   registrationNumber: string;
   ngoRegistrationType: NgoRegistrationType;
+  ngoCinNumber: string;
+  ngoSection8LicenceNumber: string;
+  ngoTanNumber: string;
+  ngoDarpanId: string;
+  ngoGstNumber: string;
   ngoFcraRegistrationNumber: string;
   ngoFcraExpiryDate: string;
-  ngoAssociationNumber: string;
   ngoTwelveANumber: string;
   ngoTwelveAExpiryDate: string;
   ngoEightyGNumber: string;
   ngoEightyGExpiryDate: string;
   ngoCsr1RegistrationNumber: string;
   ngoCsr1ExpiryDate: string;
+  ngoApplicability: Record<NgoKycConditionKey, boolean>;
   companyCinNumber: string;
   companyGstNumber: string;
   companyGstApplicable: boolean;
