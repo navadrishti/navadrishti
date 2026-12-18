@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
-import { supabase } from '@/lib/db';
+import { processCompletedCampaignVolunteerOutcomes, supabase } from '@/lib/db';
 import { releaseHeldTransfersForClosedRequests } from '@/lib/service-request-payments';
 import { processCsrCapabilityDailyCompliance, markCsrProjectCompleted, syncAllCsrCapabilityRentalsDelhivery } from '@/lib/csr-agent/campaign';
 import { getDocumentExpiries, dropExpiredCaComplianceTags } from '@/lib/auth';
@@ -10,6 +10,7 @@ import { isDelhiveryConfigured } from '@/lib/delhivery';
 import { syncAllServiceRequestDeliveries } from '@/lib/service-request-delivery';
 import { parseJsonObject, getErrorMessage } from '@/lib/utils';
 import { isMissingStoreError } from '@/lib/auth-store';
+import type { Json } from '@/lib/database.types';
 
 function secretsMatch(provided: string, expected: string) {
   const digest = (value: string) => createHash('sha256').update(value).digest();
@@ -205,50 +206,72 @@ export async function GET(request: NextRequest) {
       csrComplianceStats = await processCsrCapabilityDailyCompliance();
 
       const todayIso = new Date().toISOString();
-      const { data: endedCampaigns } = await supabase
+      const { data: endedCampaigns, error: endedCampaignsError } = await supabase
         .from('campaigns')
-        .select('id, end_date, status, impact_metrics')
+        .select('id')
         .eq('status', 'active')
         .not('end_date', 'is', null)
         .lt('end_date', todayIso)
         .limit(200);
+      if (endedCampaignsError) throw endedCampaignsError;
 
       for (const campaign of endedCampaigns || []) {
         try {
           await markCsrProjectCompleted({ campaignId: String(campaign.id) });
-          // markCsrProjectCompleted rewrites the rentals, so build on what it saved, not the row read above.
-          const { data: latest, error: latestError } = await supabase
-            .from('campaigns')
-            .select('impact_metrics')
-            .eq('id', campaign.id)
-            .maybeSingle();
-          if (latestError) throw latestError;
-          const { error: completeError } = await supabase
-            .from('campaigns')
-            .update({
-              status: 'completed',
-              impact_metrics: { ...parseJsonObject(latest?.impact_metrics ?? campaign.impact_metrics), completed_at: todayIso },
-              updated_at: todayIso,
-            })
-            .eq('id', campaign.id)
-            .eq('status', 'active');
-          if (completeError) throw completeError;
         } catch (campaignCloseErr) {
           console.error(`Failed to close ended campaign ${campaign.id}:`, campaignCloseErr);
-          continue;
-        }
-
-        try {
-          const { processCompletedCampaignVolunteerOutcomes } = await import('@/lib/db');
-          await processCompletedCampaignVolunteerOutcomes(String(campaign.id), {
-            treatAsCompleted: true,
-          });
-        } catch (volunteerOutcomeErr) {
-          console.error('Campaign volunteer outcome processing failed:', volunteerOutcomeErr);
         }
       }
     } catch (csrComplianceErr) {
       console.error('Error in CSR capability compliance task:', csrComplianceErr);
+    }
+
+    try {
+      const { data: pendingCampaigns, error: pendingError } = await supabase
+        .from('campaigns')
+        .select('id')
+        .eq('status', 'completed')
+        .eq('impact_metrics->>volunteer_attendance_outcomes', 'pending')
+        .order('updated_at', { ascending: true })
+        .limit(200);
+      if (pendingError) throw pendingError;
+
+      for (const campaign of pendingCampaigns || []) {
+        try {
+          const outcomes = await processCompletedCampaignVolunteerOutcomes(String(campaign.id));
+          if (!outcomes.summary || outcomes.summary.status !== 'completed') continue;
+          const { data: latest, error: latestError } = await supabase
+            .from('campaigns')
+            .select('impact_metrics, updated_at')
+            .eq('id', campaign.id)
+            .eq('status', 'completed')
+            .eq('impact_metrics->>volunteer_attendance_outcomes', 'pending')
+            .maybeSingle();
+          if (latestError) throw latestError;
+          if (!latest) continue;
+
+          const update = supabase
+            .from('campaigns')
+            .update({
+              impact_metrics: {
+                ...parseJsonObject(latest.impact_metrics),
+                volunteer_attendance_outcomes: 'processed',
+              } as Json,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', campaign.id)
+            .eq('status', 'completed')
+            .eq('impact_metrics->>volunteer_attendance_outcomes', 'pending');
+          const { error: updateError } = await (latest.updated_at
+            ? update.eq('updated_at', latest.updated_at)
+            : update.is('updated_at', null));
+          if (updateError) throw updateError;
+        } catch (volunteerOutcomeErr) {
+          console.error(`Campaign volunteer outcome processing failed for ${campaign.id}:`, volunteerOutcomeErr);
+        }
+      }
+    } catch (outcomeQueueErr) {
+      console.error('Failed to load campaigns with pending volunteer attendance outcomes:', outcomeQueueErr);
     }
 
     // Drop expired optional CA compliance tags.

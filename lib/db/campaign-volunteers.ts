@@ -9,7 +9,7 @@ import {
   type VolunteerAttendanceRosterRow,
 } from '@/lib/campaign-volunteer-attendance'
 import { parseJsonObject } from '@/lib/utils'
-import type { Tables } from '@/lib/database.types'
+import type { Json, Tables } from '@/lib/database.types'
 import { supabase } from './client'
 
 export async function findCampaignVolunteerAssignment(campaignId: string, userId: number) {
@@ -87,7 +87,8 @@ export async function buildCampaignVolunteerAttendanceSummary(
     .eq('id', campaignId)
     .maybeSingle()
 
-  if (error || !campaign) return null
+  if (error) throw error
+  if (!campaign) return null
 
   const allApplications = filterVolunteerApplicationsExcludingLeadNgo(campaign)
   const applicantIds = [...new Set(allApplications.map((application) => Number(application.user_id)).filter((id) => id > 0))]
@@ -105,10 +106,11 @@ export async function buildCampaignVolunteerAttendanceSummary(
   const projectDays = getInclusiveDayCount(campaign.start_date, campaign.end_date)
   const elapsedDays = getElapsedCampaignDays(campaign.start_date, campaign.end_date)
 
-  const { data: assignmentRows } = await supabase
+  const { data: assignmentRows, error: assignmentError } = await supabase
     .from('service_engagement_assignments')
     .select('id, assignee_user_id, target_type, target_id, meta, status')
     .eq('target_id', campaignId)
+  if (assignmentError) throw assignmentError
 
   const individualUserIds = new Set(applications.map((application) => Number(application.user_id)))
   const assignments = (assignmentRows || []).filter(
@@ -120,7 +122,7 @@ export async function buildCampaignVolunteerAttendanceSummary(
   }
 
   const assignmentIds = assignments.map((row) => row.id).filter(Boolean)
-  const { data: entries } =
+  const { data: entries, error: attendanceError } =
     assignmentIds.length > 0
       ? await supabase
           .from('service_attendance_entries')
@@ -128,7 +130,8 @@ export async function buildCampaignVolunteerAttendanceSummary(
             'id, assignment_id, attendance_date, attendance_status, units, marked_for_user_id, meta'
           )
           .in('assignment_id', assignmentIds)
-      : { data: [] as AttendanceEntryRow[] }
+      : { data: [] as AttendanceEntryRow[], error: null }
+  if (attendanceError) throw attendanceError
 
   const entriesByAssignment = new Map<string, AttendanceEntryRow[]>()
   for (const entry of entries || []) {
@@ -219,6 +222,18 @@ export async function listCompanyCampaignVolunteerAttendance(companyId: number) 
   return summaries
 }
 
+async function updateVolunteerProfile(userId: number, previousUpdatedAt: string | null, profile: Json, nowIso: string) {
+  const update = supabase
+    .from('users')
+    .update({ profile_data: profile, updated_at: nowIso })
+    .eq('id', userId)
+  const { data, error } = await (previousUpdatedAt
+    ? update.eq('updated_at', previousUpdatedAt)
+    : update.is('updated_at', null)).select('id').maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error(`Volunteer ${userId} changed during attendance processing`)
+}
+
 /**
  * On a completed campaign, volunteers under 25% attendance get a volunteering ban in
  * profile_data, and those over 75% get the campaign appended to their volunteering history.
@@ -232,12 +247,13 @@ export async function processCompletedCampaignVolunteerOutcomes(
     return { banned: 0, historyWritten: 0 }
   }
 
-  const { data: campaign } = await supabase
+  const { data: campaign, error: campaignError } = await supabase
     .from('campaigns')
     .select('id, title, company_id, status, start_date, end_date')
     .eq('id', campaignId)
     .maybeSingle()
 
+  if (campaignError) throw campaignError
   if (!campaign) return { banned: 0, historyWritten: 0 }
 
   const isCompleted =
@@ -256,16 +272,19 @@ export async function processCompletedCampaignVolunteerOutcomes(
   for (const row of summary.roster) {
     if (!row.user_id) continue
 
-    const { data: userRow } = await supabase
+    const { data: userRow, error: userError } = await supabase
       .from('users')
-      .select('id, profile_data, name')
+      .select('id, profile_data, updated_at')
       .eq('id', row.user_id)
       .maybeSingle()
 
+    if (userError) throw userError
     if (!userRow) continue
     const profile = parseJsonObject(userRow.profile_data)
 
     if (projectDays > 0 && row.days_present / projectDays < 0.25) {
+      const existingBan = parseJsonObject(profile.volunteering_ban)
+      if (String(existingBan.campaign_id ?? '') === campaignId) continue
       const ratePct = Math.round((row.days_present / projectDays) * 1000) / 10
       const nextProfile = {
         ...profile,
@@ -281,10 +300,7 @@ export async function processCompletedCampaignVolunteerOutcomes(
           banned_at: nowIso,
         },
       }
-      await supabase
-        .from('users')
-        .update({ profile_data: nextProfile, updated_at: nowIso })
-        .eq('id', row.user_id)
+      await updateVolunteerProfile(row.user_id, userRow.updated_at, nextProfile, nowIso)
       banned += 1
       continue
     }
@@ -310,13 +326,7 @@ export async function processCompletedCampaignVolunteerOutcomes(
           start_date: summary.start_date,
           end_date: summary.end_date,
         })
-        await supabase
-          .from('users')
-          .update({
-            profile_data: { ...profile, volunteering_history: history },
-            updated_at: nowIso,
-          })
-          .eq('id', row.user_id)
+        await updateVolunteerProfile(row.user_id, userRow.updated_at, { ...profile, volunteering_history: history }, nowIso)
         historyWritten += 1
       }
     }

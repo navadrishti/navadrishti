@@ -1,8 +1,10 @@
 import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GET, POST } from '@/app/api/cron/daily-cleanup/route'
+import { createSupabaseFake, eqsOf } from './support/supabase-fake'
 
 const dbCalls = vi.hoisted(() => [] as string[])
+const mocks = vi.hoisted(() => ({ from: vi.fn(), processOutcomes: vi.fn() }))
 
 vi.mock('server-only', () => ({}))
 
@@ -13,12 +15,23 @@ vi.mock('@/lib/db', () => {
       get(_target, prop) {
         if (prop === 'then') return undefined
         dbCalls.push(String(prop))
+        if (prop === 'from' && mocks.from.getMockImplementation()) return mocks.from
         throw new Error('db should not be called')
       },
     }
   )
-  return { supabase: blocked, db: blocked }
+  return { supabase: blocked, db: blocked, processCompletedCampaignVolunteerOutcomes: mocks.processOutcomes }
 })
+
+vi.mock('@/lib/csr-agent/campaign', () => ({
+  syncAllCsrCapabilityRentalsDelhivery: vi.fn(),
+  processCsrCapabilityDailyCompliance: vi.fn(),
+  markCsrProjectCompleted: vi.fn(),
+}))
+
+vi.mock('@/lib/embeddings', () => ({
+  backfillServiceOfferEmbeddings: vi.fn(),
+}))
 
 function buildRequest(method: 'GET' | 'POST', secret?: string) {
   return new NextRequest('http://localhost/api/cron/daily-cleanup', {
@@ -29,6 +42,8 @@ function buildRequest(method: 'GET' | 'POST', secret?: string) {
 
 beforeEach(() => {
   dbCalls.length = 0
+  mocks.from.mockReset()
+  mocks.processOutcomes.mockReset()
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -75,4 +90,41 @@ describe('daily cleanup cron auth', () => {
     expect(res.status).not.toBe(401)
     expect(dbCalls.length).toBeGreaterThan(0)
   })
+})
+
+it('retries completed campaigns with pending attendance outcomes on the next cleanup run', async () => {
+  vi.stubEnv('CRON_SECRET', 'cron-secret')
+  const previousUpdatedAt = '2026-12-01T12:00:00.000Z'
+  const pendingFilter = 'impact_metrics->>volunteer_attendance_outcomes'
+  let impactMetrics = { volunteer_attendance_outcomes: 'pending', completed_at: previousUpdatedAt }
+  const fake = createSupabaseFake((query) => {
+    if (query.table !== 'campaigns') return undefined
+    const filters = eqsOf(query)
+    if (filters.status !== 'completed' || filters[pendingFilter] !== 'pending'
+      || impactMetrics.volunteer_attendance_outcomes !== 'pending') return undefined
+    if (query.op === 'update') {
+      expect(filters.updated_at).toBe(previousUpdatedAt)
+      expect(filters.id).toBe('campaign-1')
+      impactMetrics = (query.payload as { impact_metrics: typeof impactMetrics }).impact_metrics
+      return undefined
+    }
+    return filters.id === 'campaign-1'
+      ? { data: { impact_metrics: impactMetrics, updated_at: previousUpdatedAt } }
+      : { data: [{ id: 'campaign-1' }] }
+  })
+  mocks.from.mockImplementation(fake.from)
+  mocks.processOutcomes
+    .mockRejectedValueOnce(new Error('Attendance read failed'))
+    .mockResolvedValueOnce({ summary: { status: 'completed' } })
+
+  const request = () => GET(buildRequest('GET', 'cron-secret'))
+  expect((await request()).status).toBe(200)
+  expect(fake.find('campaigns', 'update')).toHaveLength(0)
+  expect(impactMetrics.volunteer_attendance_outcomes).toBe('pending')
+
+  expect((await request()).status).toBe(200)
+  expect(impactMetrics).toEqual({ volunteer_attendance_outcomes: 'processed', completed_at: previousUpdatedAt })
+
+  expect((await request()).status).toBe(200)
+  expect(mocks.processOutcomes.mock.calls).toEqual([['campaign-1'], ['campaign-1']])
 })

@@ -135,6 +135,7 @@ function campaignDb(profiles: Record<number, unknown> = {}) {
       const id = Number(eqsOf(query).id)
       return { data: { id, name: `User ${id}`, profile_data: profiles[id] ?? {} } }
     }
+    if (query.table === 'users' && query.op === 'update') return { data: { id: eqsOf(query).id } }
     return undefined
   })
 }
@@ -169,6 +170,27 @@ describe('buildCampaignVolunteerAttendanceSummary', () => {
 })
 
 describe('processCompletedCampaignVolunteerOutcomes', () => {
+  it.each(['service_engagement_assignments', 'service_attendance_entries'])(
+    'does not update volunteers when the %s read fails',
+    async (table) => {
+      campaignDb().intercept((query) => query.table === table && query.op === 'select'
+        ? { error: { message: 'read failed' } }
+        : undefined)
+
+      await expect(processCompletedCampaignVolunteerOutcomes('c1')).rejects.toMatchObject({ message: 'read failed' })
+      expect(fake.find('users', 'update')).toHaveLength(0)
+
+      campaignDb()
+      await expect(processCompletedCampaignVolunteerOutcomes('c1')).resolves.toMatchObject({ banned: 1, historyWritten: 1 })
+    }
+  )
+
+  it('still applies the attendance rules after a successful empty read', async () => {
+    campaignDb().intercept((query) => query.table === 'service_attendance_entries' ? { data: [] } : undefined)
+
+    await expect(processCompletedCampaignVolunteerOutcomes('c1')).resolves.toMatchObject({ banned: 3, historyWritten: 0 })
+  })
+
   it('does not infer NGO attendance or impose attendance outcomes on an NGO', async () => {
     useDb((query) => {
       if (query.table === 'campaigns') return {
@@ -205,6 +227,29 @@ describe('processCompletedCampaignVolunteerOutcomes', () => {
   it('does not write history twice', async () => {
     campaignDb({ 21: { volunteering_history: [{ campaign_id: 'c1' }] } })
     await expect(processCompletedCampaignVolunteerOutcomes('c1')).resolves.toMatchObject({ historyWritten: 0 })
+  })
+
+  it('does not reapply a ban for the same campaign on retry', async () => {
+    campaignDb({ 22: { volunteering_ban: { campaign_id: 'c1', banned: false, active: false } } })
+
+    await expect(processCompletedCampaignVolunteerOutcomes('c1')).resolves.toMatchObject({ banned: 0, historyWritten: 1 })
+    expect(fake.find('users', 'update').map((query) => eqsOf(query).id)).toEqual([21])
+  })
+
+  it('fails an outcome run on a concurrent profile edit and can resume without duplicating history', async () => {
+    campaignDb().intercept((query) => query.table === 'users' && query.op === 'update' && eqsOf(query).id === 22
+      ? { data: null }
+      : undefined)
+
+    await expect(processCompletedCampaignVolunteerOutcomes('c1')).rejects.toThrow('Volunteer 22 changed')
+    const [historyWrite, banWrite] = fake.find('users', 'update')
+    expect(eqsOf(historyWrite).id).toBe(21)
+    expect(eqsOf(banWrite).id).toBe(22)
+
+    const savedProfile = (historyWrite.payload as { profile_data: unknown }).profile_data
+    campaignDb({ 21: savedProfile })
+    await expect(processCompletedCampaignVolunteerOutcomes('c1')).resolves.toMatchObject({ banned: 1, historyWritten: 0 })
+    expect(fake.find('users', 'update').map((query) => eqsOf(query).id)).toEqual([22])
   })
 
   it('leaves active campaigns alone', async () => {
