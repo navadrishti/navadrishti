@@ -1,11 +1,12 @@
 // API endpoint for NGO verification (manual document-first flow)
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/db';
-import { getTokenClaims, requireBankStatementDocument } from '@/lib/auth';
+import { getTokenClaims } from '@/lib/auth';
 import { authErrorResponse } from '@/lib/server-auth';
 import {
   initiateNgoVerification,
   reverifyNgoVerification,
+  validateNgoChecklistSubmission,
   type NgoVerificationSubmission,
 } from '@/lib/ngo-verification/submission';
 import { getNgoVerificationStatus } from '@/lib/ngo-verification/status';
@@ -39,6 +40,12 @@ export async function POST(req: NextRequest) {
       panNumber,
       registrationNumber,
       registrationType,
+      cinNumber,
+      section8LicenceNumber,
+      tanNumber,
+      darpanId,
+      gstNumber,
+      applicabilityFlags,
       documents,
       complianceDocuments,
       complianceNumbers,
@@ -53,6 +60,12 @@ export async function POST(req: NextRequest) {
       organizationName,
       registrationNumber,
       registrationType,
+      cinNumber,
+      section8LicenceNumber,
+      tanNumber,
+      darpanId,
+      gstNumber,
+      applicabilityFlags,
       documents,
       complianceDocuments,
       complianceNumbers,
@@ -66,18 +79,18 @@ export async function POST(req: NextRequest) {
 
     switch (action) {
       case 'initiate': {
-        const bankStatementError = requireBankStatementDocument(documents);
-        if (bankStatementError) return bankStatementError;
         const documentError = untrustedDocumentResponse(userId, documents, complianceDocuments);
         if (documentError) return documentError;
+        const checklistError = await validateNgoChecklistSubmission(userId, 'initiate', submission);
+        if (checklistError) return checklistError;
         return await initiateNgoVerification(userId, submission);
       }
 
       case 'reverify': {
-        const bankStatementError = requireBankStatementDocument(documents);
-        if (bankStatementError) return bankStatementError;
         const documentError = untrustedDocumentResponse(userId, documents, complianceDocuments);
         if (documentError) return documentError;
+        const checklistError = await validateNgoChecklistSubmission(userId, 'reverify', submission);
+        if (checklistError) return checklistError;
         return await reverifyNgoVerification(userId, submission);
       }
       

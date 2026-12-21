@@ -1,9 +1,7 @@
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { cn } from '@/lib/utils';
 import { ArrowLeft, FileText } from 'lucide-react';
 import type { VerificationDocumentSection } from './helpers';
 import type { DocumentKey } from './types';
@@ -19,12 +17,6 @@ interface DocumentsStepProps {
   onSubmit: () => void;
   onCancelReverify: () => void;
 }
-
-const BADGE_CLASSES: Record<VerificationDocumentSection['badgeVariant'], string> = {
-  mandatory: 'border-red-200 bg-red-50 text-red-700',
-  conditional: 'border-amber-200 bg-amber-50 text-amber-800',
-  optional: 'border-slate-200 bg-slate-100 text-slate-700',
-};
 
 export function DocumentsStep({
   sections,
@@ -54,20 +46,12 @@ export function DocumentsStep({
             className="space-y-4 rounded-lg border border-slate-200 bg-slate-50/40 p-4"
           >
             <div className="space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3
-                  id={`${section.id}-heading`}
-                  className="text-sm font-semibold text-slate-900"
-                >
-                  {section.title}
-                </h3>
-                <Badge
-                  variant="outline"
-                  className={cn('text-xs font-medium', BADGE_CLASSES[section.badgeVariant])}
-                >
-                  {section.badge}
-                </Badge>
-              </div>
+              <h3
+                id={`${section.id}-heading`}
+                className="text-sm font-semibold text-slate-900"
+              >
+                {section.title}
+              </h3>
               {section.description ? (
                 <p className="text-xs text-muted-foreground">{section.description}</p>
               ) : null}

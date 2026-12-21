@@ -58,7 +58,9 @@ export default function ProtectedRoute({
     }
 
     if (requireVerification && user.verification_status !== 'verified') {
-      smoothNavigate(router, '/verification', { delay: 150 });
+      smoothNavigate(router, user.user_type === 'ngo' ? '/verification/overview' : '/verification', {
+        delay: 150,
+      });
       return;
     }
 
@@ -120,7 +122,7 @@ export default function ProtectedRoute({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Link href="/verification">
+            <Link href={user.user_type === 'ngo' ? '/verification/overview' : '/verification'}>
               <Button className="w-full">
                 Complete Verification
                 <ArrowRight className="ml-2 h-4 w-4" />
@@ -147,7 +149,7 @@ export default function ProtectedRoute({
           </CardHeader>
           <CardContent className="space-y-4">
             {user.verification_status !== 'verified' && (
-              <Link href="/verification">
+              <Link href={user.user_type === 'ngo' ? '/verification/overview' : '/verification'}>
                 <Button className="w-full">
                   Complete Verification
                   <ArrowRight className="ml-2 h-4 w-4" />

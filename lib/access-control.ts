@@ -229,6 +229,8 @@ export function canAccessRoute(
     '/individuals/dashboard': ['individual'],
     '/ngos/dashboard': ['ngo'],
     '/companies/dashboard': ['company'],
+    '/verification/overview': ['ngo'],
+    '/verification/operational-audit': ['ngo'],
     '/service-requests/create': ['ngo'],
     '/service-offers/create': ['ngo', 'company', 'individual'],
     '/csr-campaigns/create': ['company'],

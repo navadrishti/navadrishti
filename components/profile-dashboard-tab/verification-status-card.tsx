@@ -233,7 +233,10 @@ export function VerificationStatusCard({
               </p>
             )}
             {resolvedVerificationStatus !== 'verified' ? (
-              <Link href={`/verification?userType=${user?.user_type}`} className="block">
+              <Link
+                href={user?.user_type === 'ngo' ? '/verification/overview' : `/verification?userType=${user?.user_type}`}
+                className="block"
+              >
                 <Button
                   type="button"
                   variant="default"
@@ -244,19 +247,24 @@ export function VerificationStatusCard({
                 </Button>
               </Link>
             ) : (
-              <Link href={`/verification?userType=${user?.user_type}`} className="block">
+              <Link
+                href={user?.user_type === 'ngo' ? '/verification/overview' : `/verification?userType=${user?.user_type}`}
+                className="block"
+              >
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={reverificationPending}
+                  disabled={user?.user_type !== 'ngo' && reverificationPending}
                   className="h-auto w-full max-w-full whitespace-normal break-words border-udaan-orange px-3 py-2 leading-snug text-udaan-orange hover:bg-orange-50"
                 >
-                  {reverificationPending
-                    ? 'Reverification pending'
-                    : showDocumentExpiryBanner
-                      ? 'Update expiring documents'
-                      : 'Reverify documents'}
+                  {user?.user_type === 'ngo'
+                    ? 'Open Verification Hub'
+                    : reverificationPending
+                      ? 'Reverification pending'
+                      : showDocumentExpiryBanner
+                        ? 'Update expiring documents'
+                        : 'Reverify documents'}
                 </Button>
               </Link>
             )}

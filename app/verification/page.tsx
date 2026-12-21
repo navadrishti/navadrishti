@@ -333,7 +333,13 @@ export default function VerificationPage() {
       </div>
 
       <div>
-        <h1 className="text-3xl font-bold">{reverifyMode ? 'Reverify documents' : 'Verification'}</h1>
+        <h1 className="text-3xl font-bold">
+          {reverifyMode
+            ? 'Reverify documents'
+            : formData.category === 'ngo'
+              ? 'Statutory & Financial Verification (KYC)'
+              : 'Verification'}
+        </h1>
         <p className="text-gray-600">
           {reverifyMode
             ? 'Upload updated documents for review. You will stay verified while your reverification is processed.'

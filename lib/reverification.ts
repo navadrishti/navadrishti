@@ -185,6 +185,13 @@ export async function approveReverification(
     delete complianceDocuments.pending_reverification;
   }
 
+  const prevEntered = parseJsonObject(typeBlock.entered_fields);
+  const stagedEntered = parseJsonObject(typeBlock.reverification_entered_fields);
+  const mergedApplicabilityFlags = {
+    ...parseJsonObject(prevEntered.applicability_flags),
+    ...parseJsonObject(stagedEntered.applicability_flags),
+  };
+
   const pendingNumbers = parseJsonObject(typeBlock.reverification_compliance_numbers);
   const stagedDetails = typeBlock.reverification_details;
   let nextProfileData: Record<string, unknown> = {
@@ -199,8 +206,11 @@ export async function approveReverification(
           ...pendingDocuments,
         },
         entered_fields: {
-          ...parseJsonObject(typeBlock.entered_fields),
+          ...prevEntered,
           ...nonEmptyStrings(typeBlock.reverification_entered_fields),
+          ...(Object.keys(mergedApplicabilityFlags).length > 0
+            ? { applicability_flags: mergedApplicabilityFlags as Json }
+            : {}),
         },
         status: 'verified',
         reverification_status: 'approved',

@@ -145,8 +145,6 @@ export type VerificationDocumentSectionItem = {
 export type VerificationDocumentSection = {
   id: string;
   title: string;
-  badge: string;
-  badgeVariant: 'mandatory' | 'conditional' | 'optional';
   description?: string;
   required: boolean;
   items: VerificationDocumentSectionItem[];
@@ -179,8 +177,6 @@ export function getDocumentSections(formData: VerificationFormData): Verificatio
       {
         id: 'individual-mandatory',
         title: 'Required Identity & Bank Documents',
-        badge: 'Mandatory',
-        badgeVariant: 'mandatory',
         required: true,
         items: keys.map((key) => ({ key, label: documentLabels[key] })),
       },
@@ -199,8 +195,6 @@ export function getDocumentSections(formData: VerificationFormData): Verificatio
       {
         id: 'company-mandatory',
         title: 'Required Company Documents',
-        badge: 'Mandatory',
-        badgeVariant: 'mandatory',
         required: true,
         items: keys.map((key) => ({ key, label: documentLabels[key] })),
       },
@@ -224,9 +218,7 @@ export function getDocumentSections(formData: VerificationFormData): Verificatio
     sections.push({
       id: 'ngo-mandatory-entity',
       title: `${formData.ngoRegistrationType} Statutory Documents`,
-      badge: 'Mandatory — Entity-Specific',
-      badgeVariant: 'mandatory',
-      description: `Required specifically for ${formData.ngoRegistrationType} entities.`,
+      description: `Required for ${formData.ngoRegistrationType} entity verification.`,
       required: true,
       items: toSectionItems(resolved.mandatoryEntity),
     });
@@ -235,10 +227,8 @@ export function getDocumentSections(formData: VerificationFormData): Verificatio
   if (resolved.mandatoryCommon.length > 0) {
     sections.push({
       id: 'ngo-mandatory-common',
-      title: 'Common Statutory & Financial Documents',
-      badge: 'Mandatory — Common',
-      badgeVariant: 'mandatory',
-      description: 'Required across all NGO entity types.',
+      title: 'NGO Statutory & Financial Documents',
+      description: 'Required for NGO verification',
       required: true,
       items: toSectionItems(resolved.mandatoryCommon),
     });
@@ -247,9 +237,7 @@ export function getDocumentSections(formData: VerificationFormData): Verificatio
   if (resolved.conditionalRequired.length > 0) {
     sections.push({
       id: 'ngo-conditional-required',
-      title: 'Conditional Documents',
-      badge: 'Conditional — Required by Applicability',
-      badgeVariant: 'conditional',
+      title: 'Additional Documents',
       description: 'Required based on your Yes selections in the previous step.',
       required: true,
       items: toSectionItems(resolved.conditionalRequired),
@@ -260,8 +248,6 @@ export function getDocumentSections(formData: VerificationFormData): Verificatio
     sections.push({
       id: 'ngo-optional',
       title: 'Optional / If Applicable Documents',
-      badge: 'Optional / If Applicable',
-      badgeVariant: 'optional',
       description: 'Upload if applicable to your organisation; these do not block submission.',
       required: false,
       items: toSectionItems(resolved.optional),

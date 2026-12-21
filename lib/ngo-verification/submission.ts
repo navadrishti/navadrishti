@@ -8,12 +8,26 @@ import {
   resolveComplianceNumbersForSubmission,
   validateOptionalNgoCertificates,
 } from './compliance';
+import {
+  getMissingRequiredNgoKycItems,
+  inferNgoApplicabilityFlags,
+  normalizeNgoEntityType,
+  type NgoApplicabilityFlags,
+  type NgoConditionKey,
+  type NgoEntityType,
+} from './checklist';
 import { initiateBlockedByStatus } from '@/lib/ca-review/submission-guards';
 
 export type NgoVerificationSubmission = {
   organizationName: string;
   registrationNumber: string;
   registrationType: string;
+  cinNumber?: string;
+  section8LicenceNumber?: string;
+  tanNumber?: string;
+  darpanId?: string;
+  gstNumber?: string;
+  applicabilityFlags?: NgoApplicabilityFlags;
   documents?: Record<string, string>;
   complianceDocuments?: Record<string, string>;
   complianceNumbers?: unknown;
@@ -24,6 +38,150 @@ export type NgoVerificationSubmission = {
   eightyGExpiryDate?: string;
   csr1ExpiryDate?: string;
 };
+
+function normalizeSubmittedFlags(
+  entityType: NgoEntityType,
+  existingProfileData: Record<string, unknown>,
+  input: NgoVerificationSubmission,
+  mergedNumbers: { twelve_a_number: string; eighty_g_number: string; csr1_registration_number: string },
+  fcraNumber: string
+): NgoApplicabilityFlags {
+  const inferred = inferNgoApplicabilityFlags(existingProfileData, {
+    tan: input.tanNumber,
+    darpan_id: input.darpanId,
+    gst: input.gstNumber,
+    fcra_number: fcraNumber,
+    twelve_a: mergedNumbers.twelve_a_number,
+    eighty_g: mergedNumbers.eighty_g_number,
+    csr1: mergedNumbers.csr1_registration_number,
+  });
+
+  const explicit = input.applicabilityFlags && typeof input.applicabilityFlags === 'object'
+    ? input.applicabilityFlags
+    : {};
+
+  const flags: NgoApplicabilityFlags = { ...inferred };
+  for (const [key, value] of Object.entries(explicit)) {
+    if (typeof value === 'boolean') {
+      flags[key as NgoConditionKey] = value;
+    }
+  }
+
+  if (entityType === 'Section 8') {
+    flags.hasCharityFilings = false;
+  }
+
+  return flags;
+}
+
+/**
+ * Enforces Excel-aligned entity, identifier, conditional, and document requirements
+ * at the NGO verification API boundary.
+ */
+export async function validateNgoChecklistSubmission(
+  userId: number,
+  mode: 'initiate' | 'reverify',
+  input: NgoVerificationSubmission
+): Promise<NextResponse | null> {
+  const entityType = normalizeNgoEntityType(input.registrationType);
+  if (!entityType) {
+    return NextResponse.json(
+      { error: 'Registration type must be Trust, Society, or Section 8.' },
+      { status: 400 }
+    );
+  }
+
+  const { data: userRow } = await supabase
+    .from('users')
+    .select('profile_data')
+    .eq('id', userId)
+    .single();
+  const existingProfileData = parseJsonObject(userRow?.profile_data);
+  const existingNgoBlock = parseJsonObject(parseJsonObject(existingProfileData.verification_documents).ngo);
+  const existingEntered = parseJsonObject(existingNgoBlock.entered_fields);
+  const existingDocs = parseJsonObject(existingNgoBlock.documents);
+  const existingComplianceDocs = parseJsonObject(existingProfileData.compliance_documents);
+
+  const cin = (typeof input.cinNumber === 'string' ? input.cinNumber.trim() : '') ||
+    (mode === 'reverify' ? String(existingEntered.cin || '').trim() : '');
+  const section8Licence =
+    (typeof input.section8LicenceNumber === 'string' ? input.section8LicenceNumber.trim() : '') ||
+    (mode === 'reverify' ? String(existingEntered.section8_licence || '').trim() : '');
+
+  if (entityType === 'Section 8' && (!cin || !section8Licence)) {
+    return NextResponse.json(
+      { error: 'CIN number and Section 8 Licence number are required for Section 8 Company.' },
+      { status: 400 }
+    );
+  }
+
+  const { merged } = resolveComplianceNumbersForSubmission(
+    existingProfileData,
+    input.complianceNumbers
+  );
+  const fcraNumber = typeof input.fcraNumber === 'string' ? input.fcraNumber.trim() : '';
+  const tanNumber = typeof input.tanNumber === 'string' ? input.tanNumber.trim() : '';
+  const darpanId = typeof input.darpanId === 'string' ? input.darpanId.trim() : '';
+  const gstNumber = typeof input.gstNumber === 'string' ? input.gstNumber.trim() : '';
+
+  const flags = normalizeSubmittedFlags(entityType, existingProfileData, input, merged, fcraNumber);
+
+  if (flags.hasTan && !tanNumber && !(mode === 'reverify' && existingEntered.tan)) {
+    return NextResponse.json(
+      { error: 'TAN number is required when TAN is marked applicable.' },
+      { status: 400 }
+    );
+  }
+  if (flags.hasDarpan && !darpanId && !(mode === 'reverify' && existingEntered.darpan_id)) {
+    return NextResponse.json(
+      { error: 'NGO Darpan ID is required when NGO Darpan is marked applicable.' },
+      { status: 400 }
+    );
+  }
+  if (flags.hasGst && !gstNumber && !(mode === 'reverify' && existingEntered.gst)) {
+    return NextResponse.json(
+      { error: 'GSTIN is required when GST is marked applicable.' },
+      { status: 400 }
+    );
+  }
+
+  const complianceAliases: Record<string, string> = {};
+  if (input.complianceDocuments?.twelve_a) {
+    complianceAliases.ngoTwelveACertificate = input.complianceDocuments.twelve_a;
+  }
+  if (input.complianceDocuments?.eighty_g) {
+    complianceAliases.ngoEightyGCertificate = input.complianceDocuments.eighty_g;
+  }
+  if (input.complianceDocuments?.csr1) {
+    complianceAliases.ngoCsr1Certificate = input.complianceDocuments.csr1;
+  }
+
+  const effectiveDocuments: Record<string, unknown> =
+    mode === 'reverify'
+      ? {
+          ...existingComplianceDocs,
+          ...existingDocs,
+          ...complianceAliases,
+          ...(input.documents || {}),
+        }
+      : {
+          ...complianceAliases,
+          ...(input.documents || {}),
+        };
+
+  const missing = getMissingRequiredNgoKycItems(entityType, flags, effectiveDocuments, {
+    acceptLegacyAliases: mode === 'reverify',
+  });
+
+  if (missing.length > 0) {
+    return NextResponse.json(
+      { error: `Missing required ${entityType} document: ${missing[0].label}.` },
+      { status: 400 }
+    );
+  }
+
+  return null;
+}
 
 function prepareSubmission(existingProfileData: Record<string, unknown>, input: NgoVerificationSubmission) {
   const { merged, submitted } = resolveComplianceNumbersForSubmission(
@@ -50,13 +208,43 @@ function prepareSubmission(existingProfileData: Record<string, unknown>, input: 
   });
   if (error) return { error };
 
+  const normalizedEntityType = normalizeNgoEntityType(input.registrationType);
+  if (!normalizedEntityType) {
+    return {
+      error: NextResponse.json(
+        { error: 'Registration type must be Trust, Society, or Section 8.' },
+        { status: 400 }
+      ),
+    };
+  }
+
+  const cin = typeof input.cinNumber === 'string' ? input.cinNumber.trim().toUpperCase() : '';
+  const section8Licence =
+    typeof input.section8LicenceNumber === 'string' ? input.section8LicenceNumber.trim() : '';
+  const tan = typeof input.tanNumber === 'string' ? input.tanNumber.trim().toUpperCase() : '';
+  const darpanId = typeof input.darpanId === 'string' ? input.darpanId.trim() : '';
+  const gst = typeof input.gstNumber === 'string' ? input.gstNumber.trim().toUpperCase() : '';
+  const applicabilityFlags = normalizeSubmittedFlags(
+    normalizedEntityType,
+    existingProfileData,
+    input,
+    merged,
+    fcraNumber
+  );
+
   const submittedAt = new Date().toISOString();
   const entered = {
     pan: typeof input.panNumber === 'string' ? input.panNumber.trim().toUpperCase() : '',
     fcra_number: fcraNumber,
     fcra_expiry: fcraExpiry,
     registration_number: input.registrationNumber,
-    registration_type: input.registrationType,
+    registration_type: normalizedEntityType,
+    ...(cin ? { cin } : {}),
+    ...(section8Licence ? { section8_licence: section8Licence } : {}),
+    ...(tan ? { tan } : {}),
+    ...(darpanId ? { darpan_id: darpanId } : {}),
+    ...(gst ? { gst } : {}),
+    ...(input.applicabilityFlags ? { applicability_flags: applicabilityFlags } : {}),
     twelve_a: merged.twelve_a_number,
     eighty_g: merged.eighty_g_number,
     csr1: merged.csr1_registration_number,
