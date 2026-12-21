@@ -1,5 +1,13 @@
 import type { CaComplianceTagKey, CaComplianceTagOption } from '@/lib/auth'
-import type { CAFieldComparison, CAReviewDocument } from '@/lib/ca-review-types'
+import type {
+  CAFieldComparison,
+  CAReviewDocument,
+  NgoChecklistReviewResult,
+} from '@/lib/ca-review-types'
+import type {
+  NgoApplicabilityFlags,
+  NgoOperationalConditionKey,
+} from '@/lib/ngo-verification/checklist'
 
 export type CAReviewEntityType = 'individuals' | 'companies' | 'ngos'
 
@@ -25,6 +33,11 @@ export type CAReviewItem = {
   ngo_name?: string
   ngo_description?: string
   registration_number?: string
+  registration_date?: string
+  registered_address?: string
+  section8_licence?: string
+  tan?: string
+  darpan_id?: string
   fcra_number?: string
   fcra_expiry?: string
   twelve_a?: string
@@ -34,6 +47,9 @@ export type CAReviewItem = {
   csr1?: string
   csr1_expiry?: string
   registration_type?: string
+  applicability_flags?: NgoApplicabilityFlags
+  operational_audit_applicability_flags?: Partial<Record<NgoOperationalConditionKey, boolean>>
+  checklist_review?: NgoChecklistReviewResult | null
   reverification_pending?: boolean
   allotted_compliance_tags?: CaComplianceTagKey[]
   compliance_tag_options?: CaComplianceTagOption[]

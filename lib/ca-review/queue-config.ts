@@ -1,4 +1,9 @@
-import type { CAFieldComparison, CAQueueType, CAReviewDocument } from '@/lib/ca-review-types'
+import type {
+  CAFieldComparison,
+  CAQueueType,
+  CAReviewDocument,
+  NgoChecklistReviewResult,
+} from '@/lib/ca-review-types'
 import { parseJsonObject } from '@/lib/utils'
 
 export type VerificationQueueRow = {
@@ -27,6 +32,7 @@ export type CAQueueItem = {
   ocr_error: string
   reverification_pending?: boolean
   field_comparisons?: CAFieldComparison[]
+  checklist_review?: NgoChecklistReviewResult | null
   [key: string]: unknown
 }
 
@@ -42,7 +48,7 @@ export const TYPE_CONFIG: Record<
   ngos: { table: 'ngo_verifications', profileKey: 'ngo' },
 }
 
-const USER_SELECT = 'users ( id, name, email, phone, work_experience, industry, profile_image, profile_data, verification_status )'
+const USER_SELECT = 'users ( id, name, email, phone, work_experience, industry, location, city, state_province, pincode, country, profile_image, profile_data, verification_status )'
 
 export function selectColumns(type: CAQueueType) {
   if (type === 'individuals') {

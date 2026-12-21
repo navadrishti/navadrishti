@@ -1,7 +1,9 @@
 import 'server-only'
 
-import { supabase } from '@/lib/db'
-import { allotCaComplianceTags, buildNgoDocumentExpiries } from '@/lib/auth'
+import { db, supabase } from '@/lib/db'
+import type { VerificationActorType } from '@/lib/db/verification'
+import { allotCaComplianceTags, buildNgoDocumentExpiries, getComplianceDocumentUrl } from '@/lib/auth'
+import { resolveDocumentFieldValue } from '@/lib/kyc/document-refs'
 import { applyCaBadgeToProfile, type PlatformCATokenPayload } from '@/lib/platform-ca-auth'
 import { approveReverification, rejectReverification, ReverificationConflictError } from '@/lib/reverification'
 import type { CAQueueType } from '@/lib/ca-review-types'
@@ -47,6 +49,47 @@ async function claimReverification<T>(decide: () => Promise<T>) {
       throw new CAReviewError(ALREADY_DECIDED_MESSAGE, 409)
     }
     throw error
+  }
+}
+
+async function syncVerificationDocumentStatuses(options: {
+  userId: number
+  actorType: VerificationActorType
+  status: 'verified' | 'rejected'
+  reviewedAt: string
+  reviewedByPlatformCaId: number
+  docKeys?: string[]
+}) {
+  try {
+    if (typeof db?.verificationDocuments?.syncReviewDecision === 'function') {
+      const result = await db.verificationDocuments.syncReviewDecision(options)
+      if (!result.ok) {
+        console.error('Failed to sync verification_documents statuses:', result.error)
+      }
+      return
+    }
+
+    let query = supabase
+      .from('verification_documents')
+      .update({
+        status: options.status,
+        reviewed_at: options.reviewedAt,
+        reviewed_by_platform_ca_id: options.reviewedByPlatformCaId,
+        updated_at: options.reviewedAt,
+      })
+      .eq('user_id', options.userId)
+      .eq('actor_type', options.actorType)
+
+    if (options.docKeys && options.docKeys.length > 0) {
+      query = query.in('doc_key', options.docKeys)
+    }
+
+    const { error } = await query
+    if (error) {
+      console.error('Failed to sync verification_documents statuses:', error.message)
+    }
+  } catch (error) {
+    console.error('Failed to sync verification_documents statuses:', error)
   }
 }
 
@@ -167,6 +210,16 @@ export async function applyCAVerificationAction(options: {
   const historyAttempt = readCaReviewHistory(profileData).length + 1
 
   if (isReverification) {
+    const typeBlock = parseJsonObject(parseJsonObject(profileData.verification_documents)[profileKey])
+    const stagedEntries = Object.entries({
+      ...parseJsonObject(typeBlock.reverification_documents),
+      ...parseJsonObject(parseJsonObject(profileData.compliance_documents).pending_reverification),
+    })
+      .map(([key, value]) => [key, resolveDocumentFieldValue(value) || getComplianceDocumentUrl(value)] as const)
+      .filter((entry): entry is [string, string] => Boolean(entry[1]))
+    const stagedDocMap = Object.fromEntries(stagedEntries)
+    const stagedDocKeys = Object.keys(stagedDocMap)
+
     const result = await applyReverificationDecision({
       userId: row.user_id,
       action,
@@ -175,6 +228,26 @@ export async function applyCAVerificationAction(options: {
       reviewer,
       stakeholderName,
     })
+
+    if (stagedDocKeys.length > 0) {
+      if (action === 'approve' && typeof db?.verificationDocuments?.syncActorDocuments === 'function') {
+        await db.verificationDocuments.syncActorDocuments({
+          userId: row.user_id,
+          actorType: profileKey,
+          documents: stagedDocMap,
+          status: 'verified',
+        })
+      }
+      await syncVerificationDocumentStatuses({
+        userId: row.user_id,
+        actorType: profileKey,
+        status: action === 'approve' ? 'verified' : 'rejected',
+        reviewedAt,
+        reviewedByPlatformCaId: ca.id,
+        docKeys: stagedDocKeys,
+      })
+    }
+
     await persistCaReviewHistory(
       row.user_id,
       buildCaReviewHistoryEntry({
@@ -362,6 +435,14 @@ export async function applyCAVerificationAction(options: {
     if (userUpdateError) throw userUpdateError
     throw new CAReviewError('This account changed during review. Reload and try again.', 409)
   }
+
+  await syncVerificationDocumentStatuses({
+    userId: row.user_id,
+    actorType: profileKey,
+    status: nextStatus,
+    reviewedAt,
+    reviewedByPlatformCaId: ca.id,
+  })
 
   const message =
     action === 'approve' && caBadgeNumber

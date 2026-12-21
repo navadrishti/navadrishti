@@ -165,4 +165,37 @@ export const verificationDocuments = {
       })
     }
   },
+
+  /** Updates review statuses on verification_documents rows for an actor after CA review decision. */
+  async syncReviewDecision(options: {
+    userId: number
+    actorType: VerificationActorType
+    status: 'verified' | 'rejected'
+    reviewedAt: string
+    reviewedByPlatformCaId: number
+    docKeys?: string[]
+  }): Promise<{ ok: boolean; error?: string }> {
+    try {
+      let query = supabase
+        .from('verification_documents')
+        .update({
+          status: options.status,
+          reviewed_at: options.reviewedAt,
+          reviewed_by_platform_ca_id: options.reviewedByPlatformCaId,
+          updated_at: options.reviewedAt,
+        })
+        .eq('user_id', options.userId)
+        .eq('actor_type', options.actorType)
+
+      if (options.docKeys && options.docKeys.length > 0) {
+        query = query.in('doc_key', options.docKeys)
+      }
+
+      const { error } = await query
+      if (error) return { ok: false, error: error.message }
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: getErrorMessage(error) }
+    }
+  },
 }

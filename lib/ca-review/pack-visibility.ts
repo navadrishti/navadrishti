@@ -3,7 +3,12 @@ const KYC_FIELDS = [
   'pan',
   'gst',
   'cin',
+  'section8_licence',
+  'tan',
+  'darpan_id',
   'registration_number',
+  'registration_date',
+  'registered_address',
   'fcra_number',
   'fcra_expiry',
   'twelve_a',
@@ -44,6 +49,9 @@ export function sanitizeCaReviewItem<T extends object>(item: T): T {
     reverification_pending: false,
     allotted_compliance_tags: [],
     compliance_tag_options: [],
+    applicability_flags: {},
+    operational_audit_applicability_flags: {},
+    checklist_review: null,
     ca_badge_number: null,
   }
   for (const key of KYC_FIELDS) next[key] = ''

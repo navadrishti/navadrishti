@@ -930,6 +930,46 @@ export const NGO_UPLOAD_DOCUMENT_LABELS: Record<NgoUploadDocumentKey, string> = 
   ngoTrustOrMoaAoa: NGO_LEGACY_DOCUMENT_LABELS.ngoTrustOrMoaAoa,
 };
 
+/** Core NGO KYC document keys prioritized for OCR and checked for field extraction clarity. */
+export const NGO_CORE_OCR_PRIORITY_GROUPS = {
+  primaryIdentityAndRegistration: [
+    'ngoTrustRegistrationCertificate',
+    'ngoSocietyRegistrationCertificate',
+    'ngoSection8IncorporationCertificate',
+    'ngoRegistrationCertificate',
+    'ngoPanCard',
+  ],
+  charterAndLicence: [
+    'ngoSection8Licence',
+    'ngoSection8McaMasterData',
+    'ngoTrustDeed',
+  ],
+  complianceCertificates: [
+    'ngoTwelveACertificate',
+    'twelve_a',
+    'ngoEightyGCertificate',
+    'eighty_g',
+    'ngoCsr1Certificate',
+    'csr1',
+    'ngoFcraPhoto',
+    'fcra',
+  ],
+  taxAddressAndBank: [
+    'ngoTanDocument',
+    'ngoDarpanIdProof',
+    'ngoGstRegistrationReturns',
+    'ngoAddressProof',
+    'bankStatement',
+  ],
+} as const;
+
+export const NGO_CORE_OCR_DOC_KEY_SET = new Set<string>([
+  ...NGO_CORE_OCR_PRIORITY_GROUPS.primaryIdentityAndRegistration,
+  ...NGO_CORE_OCR_PRIORITY_GROUPS.charterAndLicence,
+  ...NGO_CORE_OCR_PRIORITY_GROUPS.complianceCertificates,
+  ...NGO_CORE_OCR_PRIORITY_GROUPS.taxAddressAndBank,
+]);
+
 export function normalizeNgoEntityType(value: unknown): NgoEntityType | null {
   const normalized = String(value || '')
     .trim()
@@ -1093,6 +1133,20 @@ function asObject(value: unknown): Record<string, unknown> {
 
 function hasAnyText(...values: unknown[]): boolean {
   return values.some((value) => typeof value === 'string' && value.trim().length > 0);
+}
+
+/** Filters an unknown object down to boolean NGO operational/audit condition flags. */
+export function sanitizeNgoOperationalApplicabilityFlags(
+  input: unknown
+): Partial<Record<NgoOperationalConditionKey, boolean>> {
+  const raw = asObject(input);
+  const result: Partial<Record<NgoOperationalConditionKey, boolean>> = {};
+  for (const key of NGO_OPERATIONAL_CONDITION_KEYS) {
+    if (typeof raw[key] === 'boolean') {
+      result[key] = raw[key] as boolean;
+    }
+  }
+  return result;
 }
 
 /**

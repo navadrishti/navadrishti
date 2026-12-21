@@ -3,9 +3,8 @@ import { db, supabase } from '@/lib/db';
 import { untrustedDocumentResponse } from '@/lib/ca-review/document-urls';
 import {
   NGO_CHECKLIST_ITEMS,
-  NGO_OPERATIONAL_CONDITION_KEYS,
   normalizeNgoEntityType,
-  type NgoOperationalConditionKey,
+  sanitizeNgoOperationalApplicabilityFlags,
 } from '@/lib/ngo-verification/checklist';
 import { getErrorMessage, parseJsonObject } from '@/lib/utils';
 import type { Json } from '@/lib/database.types';
@@ -32,19 +31,6 @@ function sanitizeOperationalDocuments(input: unknown): {
   }
 
   return { documents, invalidKeys };
-}
-
-function sanitizeOperationalFlags(
-  input: unknown
-): Partial<Record<NgoOperationalConditionKey, boolean>> {
-  const raw = parseJsonObject(input);
-  const result: Partial<Record<NgoOperationalConditionKey, boolean>> = {};
-  for (const key of NGO_OPERATIONAL_CONDITION_KEYS) {
-    if (typeof raw[key] === 'boolean') {
-      result[key] = raw[key] as boolean;
-    }
-  }
-  return result;
 }
 
 export async function getOperationalAuditState(userId: number) {
@@ -74,7 +60,7 @@ export async function getOperationalAuditState(userId: number) {
       normalizeNgoEntityType(entered.registration_type || profileData.registration_type) || 'Trust',
     verificationStatus: userRow.verification_status || 'unverified',
     documents: sanitizeOperationalDocuments(ngoBlock.operational_audit_documents).documents,
-    applicabilityFlags: sanitizeOperationalFlags(ngoBlock.operational_audit_applicability_flags),
+    applicabilityFlags: sanitizeNgoOperationalApplicabilityFlags(ngoBlock.operational_audit_applicability_flags),
     submittedAt:
       typeof ngoBlock.operational_audit_submitted_at === 'string'
         ? ngoBlock.operational_audit_submitted_at
@@ -139,12 +125,12 @@ export async function saveOperationalAuditDocuments(
       );
     }
 
-    const existingFlags = sanitizeOperationalFlags(
+    const existingFlags = sanitizeNgoOperationalApplicabilityFlags(
       existingNgoBlock.operational_audit_applicability_flags
     );
     const nextFlags = {
       ...existingFlags,
-      ...sanitizeOperationalFlags(input.applicabilityFlags),
+      ...sanitizeNgoOperationalApplicabilityFlags(input.applicabilityFlags),
     };
     const submittedAt = new Date().toISOString();
 

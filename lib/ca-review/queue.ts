@@ -1,8 +1,19 @@
 import 'server-only'
 
 import { supabase } from '@/lib/db'
-import { getCaComplianceTags, getDocumentExpiries, visibleCaBadgeNumber } from '@/lib/auth'
+import {
+  buildNgoLocationDisplay,
+  getCaComplianceTags,
+  getDocumentExpiries,
+  visibleCaBadgeNumber,
+} from '@/lib/auth'
 import type { CAQueueType } from '@/lib/ca-review-types'
+import {
+  inferNgoApplicabilityFlags,
+  normalizeNgoEntityType,
+  sanitizeNgoOperationalApplicabilityFlags,
+  type NgoApplicabilityFlags,
+} from '@/lib/ngo-verification/checklist'
 import { parseJsonObject } from '@/lib/utils'
 import { buildCrossDocumentComparisons } from './cross-field-comparisons'
 import { extractDocuments } from './documents'
@@ -22,6 +33,66 @@ function nonEmptyValues(value: unknown): Record<string, string> {
       (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim().length > 0
     )
   )
+}
+
+function resolveNgoRegisteredAddress(
+  profileData: Record<string, unknown>,
+  user: Record<string, unknown>,
+  entered: Record<string, unknown>,
+  stagedDetails: Record<string, string>
+): string {
+  const direct =
+    stagedDetails.registered_address ||
+    (typeof entered.registered_address === 'string' ? entered.registered_address.trim() : '') ||
+    (typeof profileData.registered_address === 'string' ? profileData.registered_address.trim() : '')
+  if (direct) return direct
+
+  const headquarters = parseJsonObject(profileData.ngo_headquarters)
+  const hasHqFields = [
+    headquarters.address_line,
+    headquarters.city,
+    headquarters.state,
+    headquarters.pincode,
+    user.city,
+    user.state_province,
+    user.pincode,
+  ].some((part) => typeof part === 'string' && part.trim().length > 0)
+
+  if (hasHqFields) {
+    const formatted = buildNgoLocationDisplay({
+      address_line: typeof headquarters.address_line === 'string' ? headquarters.address_line : '',
+      city: String(headquarters.city || user.city || ''),
+      state: String(headquarters.state || user.state_province || ''),
+      pincode: String(headquarters.pincode || user.pincode || ''),
+      country: String(headquarters.country || user.country || 'India'),
+    })
+    if (formatted) return formatted
+  }
+
+  return typeof user.location === 'string' ? user.location.trim() : ''
+}
+
+function resolveNgoApplicabilityFlags(
+  profileData: Record<string, unknown>,
+  typeBlock: Record<string, unknown>,
+  entered: Record<string, unknown>,
+  reverifying: boolean,
+  registrationType: string
+): NgoApplicabilityFlags {
+  const baseEntered = parseJsonObject(typeBlock.entered_fields)
+  const stagedEntered = reverifying ? parseJsonObject(typeBlock.reverification_entered_fields) : {}
+  const mergedFlags = {
+    ...parseJsonObject(baseEntered.applicability_flags),
+    ...parseJsonObject(stagedEntered.applicability_flags),
+  }
+  const inferred = inferNgoApplicabilityFlags(profileData, {
+    ...entered,
+    ...(Object.keys(mergedFlags).length > 0 ? { applicability_flags: mergedFlags } : {}),
+  })
+  if (normalizeNgoEntityType(registrationType) === 'Section 8') {
+    inferred.hasCharityFilings = false
+  }
+  return inferred
 }
 
 export function mapQueueItem(type: CAQueueType, row: VerificationQueueRow): CAQueueItem {
@@ -97,7 +168,47 @@ export function mapQueueItem(type: CAQueueType, row: VerificationQueueRow): CAQu
             eighty_g_expiry: livePack ? entered.eighty_g_expiry || documentExpiries?.eighty_g?.valid_until || '' : '',
             csr1: livePack ? staged.csr1 || profileData.csr1_registration_number || entered.csr1 || '' : '',
             csr1_expiry: livePack ? entered.csr1_expiry || documentExpiries?.csr1?.valid_until || '' : '',
-            registration_type: livePack ? row.registration_type || entered.registration_type || '' : '',
+            registration_type: livePack
+              ? stagedDetails.registration_type ||
+                staged.registration_type ||
+                row.registration_type ||
+                entered.registration_type ||
+                ''
+              : '',
+            cin: livePack ? String(entered.cin || '') : '',
+            section8_licence: livePack ? String(entered.section8_licence || '') : '',
+            tan: livePack ? String(entered.tan || '') : '',
+            darpan_id: livePack ? String(staged.darpan_id || entered.darpan_id || profileData.darpan_id || '') : '',
+            gst: livePack ? String(entered.gst || '') : '',
+            registration_date: livePack
+              ? String(
+                  stagedDetails.registration_date ||
+                    entered.registration_date ||
+                    profileData.registration_date ||
+                    ''
+                )
+              : '',
+            registered_address: livePack
+              ? resolveNgoRegisteredAddress(profileData, user, entered, stagedDetails)
+              : '',
+            applicability_flags: livePack
+              ? resolveNgoApplicabilityFlags(
+                  profileData,
+                  typeBlock,
+                  entered,
+                  reverifying,
+                  String(
+                    stagedDetails.registration_type ||
+                      staged.registration_type ||
+                      row.registration_type ||
+                      entered.registration_type ||
+                      ''
+                  )
+                )
+              : {},
+            operational_audit_applicability_flags: livePack
+              ? sanitizeNgoOperationalApplicabilityFlags(typeBlock.operational_audit_applicability_flags)
+              : {},
             allotted_compliance_tags: livePack
               ? getCaComplianceTags(profileData, user.verification_status || row.verification_status)
               : [],
