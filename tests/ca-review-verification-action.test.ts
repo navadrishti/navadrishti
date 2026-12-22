@@ -78,7 +78,7 @@ describe('applyCAVerificationAction lookups', () => {
       `${baseColumns}, aadhaar_verified, pan_verified, aadhaar_verified_at, pan_verified_at`,
     ],
     ['companies', 'company_verifications', `${baseColumns}, company_name`],
-    ['ngos', 'ngo_verifications', `${baseColumns}, ngo_name`],
+    ['ngos', 'ngo_verifications', `${baseColumns}, ngo_name, registration_type`],
   ] as const)('selects the %s row by id', async (type, table, columns) => {
     const fake = setup({ table })
     await applyCAVerificationAction({ type, id: 4, action: 'reject', reason: 'x', ca })
@@ -380,6 +380,30 @@ describe('applyCAVerificationAction NGO compliance tags', () => {
     expect(profile.ca_compliance_tags).toEqual(expected)
   })
 
+  it.each([
+    ['Trust', ['trust', 'society', 'section_8', 'csr1'], ['csr1', 'trust']],
+    ['Society', ['trust', 'society', 'section_8', '12A'], ['twelve_a', 'society']],
+    ['Section 8', ['trust', 'society', 'section_8', 'csr1'], ['csr1', 'section_8']],
+  ] as const)(
+    'allots only %s among entity registration type tags and blocks the other two',
+    async (registrationType, requested, expected) => {
+      const fake = setup({
+        table: 'ngo_verifications',
+        row: { ngo_name: 'Seva NGO', registration_type: registrationType },
+        user: { profile_data: ngoProfile },
+      })
+      await applyCAVerificationAction({
+        type: 'ngos',
+        id: 4,
+        action: 'approve',
+        compliance_tags: requested,
+        ca,
+      })
+      const profile = payloadOf(fake, 'users').profile_data as JsonRecord
+      expect(profile.ca_compliance_tags).toEqual(expected)
+    }
+  )
+
   it('records certificate expiries from entered and OCR values', async () => {
     const { profile, result } = await approveNgo()
     expect(profile.verification_documents.ngo.entered_fields.csr1_expiry).toBe('2099-06-30')
@@ -577,5 +601,123 @@ describe('applyCAVerificationAction reverification', () => {
     expect(mocks.reject).not.toHaveBeenCalled()
     expect(result).toMatchObject({ status: 'rejected' })
     expect(payloadOf(fake, 'users').verification_status).toBe('unverified')
+  })
+
+  it('syncs verification_documents statuses automatically on approve and reject', async () => {
+    const approvedFake = setup({
+      table: 'ngo_verifications',
+      row: { ngo_name: 'Seva Trust', registration_type: 'Trust' },
+      user: {
+        profile_data: {
+          verification_documents: {
+            ngo: { documents: { ngoPanCard: 'https://res.cloudinary.com/demo/raw/upload/pan.pdf' } },
+          },
+        },
+      },
+    })
+
+    await applyCAVerificationAction({
+      type: 'ngos',
+      id: 4,
+      action: 'approve',
+      compliance_tags: ['trust'],
+      ca,
+    })
+
+    const approveDocWrite = approvedFake.writes('verification_documents')[0]
+    expect(approveDocWrite.payload).toMatchObject({
+      status: 'verified',
+      reviewed_by_platform_ca_id: 3,
+    })
+    expect(approveDocWrite.filters).toEqual([
+      ['eq', 'user_id', 9],
+      ['eq', 'actor_type', 'ngo'],
+    ])
+
+    const rejectedFake = setup({ table: 'ngo_verifications', row: { ngo_name: 'Seva Trust' } })
+    await applyCAVerificationAction({
+      type: 'ngos',
+      id: 4,
+      action: 'reject',
+      reason: 'Missing Trust Deed',
+      ca,
+    })
+
+    const rejectDocWrite = rejectedFake.writes('verification_documents')[0]
+    expect(rejectDocWrite.payload).toMatchObject({
+      status: 'rejected',
+      reviewed_by_platform_ca_id: 3,
+    })
+    expect(rejectDocWrite.filters).toEqual([
+      ['eq', 'user_id', 9],
+      ['eq', 'actor_type', 'ngo'],
+    ])
+  })
+
+  it('scopes verification_documents status sync to staged reverification doc keys', async () => {
+    const fake = setup({
+      table: 'ngo_verifications',
+      row: verifiedRow,
+      user: {
+        verification_status: 'verified',
+        profile_data: {
+          reverification_pending: true,
+          verification_documents: {
+            ngo: {
+              reverification_documents: {
+                ngoFcraPhoto: 'https://res.cloudinary.com/demo/raw/upload/fcra-new.pdf',
+              },
+            },
+          },
+          compliance_documents: {
+            pending_reverification: {
+              twelve_a: 'https://res.cloudinary.com/demo/raw/upload/12a-new.pdf',
+            },
+          },
+        },
+      },
+    })
+
+    await applyCAVerificationAction({
+      type: 'ngos',
+      id: 4,
+      action: 'reject',
+      reason: 'Blurry FCRA',
+      ca,
+    })
+
+    const docWrite = fake.writes('verification_documents')[0]
+    expect(docWrite.payload).toMatchObject({
+      status: 'rejected',
+      reviewed_by_platform_ca_id: 3,
+    })
+    expect(docWrite.filters).toEqual([
+      ['eq', 'user_id', 9],
+      ['eq', 'actor_type', 'ngo'],
+      ['in', 'doc_key', ['ngoFcraPhoto', 'twelve_a']],
+    ])
+  })
+
+  it('syncs individual and company verification_documents statuses without NGO compliance tags or advisory blocks', async () => {
+    const individualFake = setup({ table: 'individual_verifications' })
+    await applyCAVerificationAction({ type: 'individuals', id: 4, action: 'approve', ca })
+    expect(individualFake.writes('verification_documents')[0]).toMatchObject({
+      payload: expect.objectContaining({ status: 'verified', reviewed_by_platform_ca_id: 3 }),
+      filters: [
+        ['eq', 'user_id', 9],
+        ['eq', 'actor_type', 'individual'],
+      ],
+    })
+    expect(payloadOf(individualFake, 'users').profile_data).not.toHaveProperty('ca_compliance_tags')
+
+    const companyFake = setup({ table: 'company_verifications', row: { company_name: 'Acme Pvt Ltd' } })
+    await applyCAVerificationAction({ type: 'companies', id: 4, action: 'reject', reason: 'Blurry PAN', ca })
+    expect(companyFake.writes('verification_documents')[0]).toMatchObject({
+      payload: expect.objectContaining({ status: 'rejected', reviewed_by_platform_ca_id: 3 }),
+      filters: [
+        ['eq', 'user_id', 9],
+        ['eq', 'actor_type', 'company'],
+      ],
+    })
   })
 })

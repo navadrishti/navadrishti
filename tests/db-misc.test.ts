@@ -201,6 +201,46 @@ describe('verificationDocuments', () => {
       actor_type: 'company',
     })
   })
+
+  it('updates review statuses on verification_documents for an actor and optional doc keys', async () => {
+    await expect(
+      verificationDocuments.syncReviewDecision({
+        userId: 5,
+        actorType: 'ngo',
+        status: 'verified',
+        reviewedAt: '2026-12-21T10:00:00Z',
+        reviewedByPlatformCaId: 3,
+        docKeys: ['ngoPanCard', 'csr1'],
+      })
+    ).resolves.toEqual({ ok: true })
+
+    expect(fake.queries[0]).toMatchObject({
+      table: 'verification_documents',
+      op: 'update',
+      payload: {
+        status: 'verified',
+        reviewed_at: '2026-12-21T10:00:00Z',
+        reviewed_by_platform_ca_id: 3,
+        updated_at: '2026-12-21T10:00:00Z',
+      },
+      filters: [
+        ['eq', 'user_id', 5],
+        ['eq', 'actor_type', 'ngo'],
+        ['in', 'doc_key', ['ngoPanCard', 'csr1']],
+      ],
+    })
+
+    useDb({ 'verification_documents.update': [{ error: { message: 'update failed' } }] })
+    await expect(
+      verificationDocuments.syncReviewDecision({
+        userId: 5,
+        actorType: 'ngo',
+        status: 'rejected',
+        reviewedAt: '2026-12-21T10:00:00Z',
+        reviewedByPlatformCaId: 3,
+      })
+    ).resolves.toEqual({ ok: false, error: 'update failed' })
+  })
 })
 
 describe('ai agent sessions', () => {
