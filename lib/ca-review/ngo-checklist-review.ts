@@ -6,6 +6,7 @@ import type {
   NgoChecklistReviewItem,
   NgoChecklistReviewResult,
   NgoChecklistReviewSummary,
+  NgoMemberDocumentReviewItem,
   NgoReviewFlag,
   NgoReviewFlagCode,
 } from '@/lib/ca-review-types'
@@ -19,6 +20,16 @@ import {
   type NgoConditionKey,
   type NgoEntityType,
 } from '@/lib/ngo-verification/checklist'
+import {
+  NGO_MEMBER_AADHAAR_RE,
+  NGO_MEMBER_PAN_RE,
+  getMinimumNgoMemberCount,
+  getNgoMemberDocumentLabel,
+  isNgoMemberDocumentKey,
+  ngoMemberDocumentKey,
+  normalizeNgoMembers,
+  parseNgoMemberDocumentKey,
+} from '@/lib/ngo-verification/members'
 import {
   NGO_NON_SECTION8_CIN_CHECK_KEYS,
   buildCrossDocumentComparisons,
@@ -235,7 +246,7 @@ function summarizeItems(items: NgoChecklistReviewItem[]): NgoChecklistReviewSumm
 }
 
 function addItemFlag(
-  reviewItem: NgoChecklistReviewItem,
+  reviewItem: Pick<NgoChecklistReviewItem, 'flags' | 'note' | 'notes' | 'status'>,
   code: NgoReviewFlagCode,
   note?: string
 ) {
@@ -377,7 +388,7 @@ export function evaluateNgoChecklistReview(
 
   const mismatchedEntityDocuments: CAReviewDocument[] = []
   for (const doc of documents) {
-    if (matchedUploadKeys.has(doc.key)) continue
+    if (matchedUploadKeys.has(doc.key) || isNgoMemberDocumentKey(doc.key)) continue
     const spec = getNgoChecklistItem(doc.key)
     if (spec && entityType && !spec.entities.includes(entityType)) {
       mismatchedEntityDocuments.push(doc)
@@ -388,6 +399,136 @@ export function evaluateNgoChecklistReview(
         message: `${doc.label} applies to ${spec.entities.join(' / ')} entities, not ${entityType}.`,
         documentKey: doc.key,
         label: doc.label,
+      })
+    }
+  }
+
+  // Build member KYC review items before cross-field and OCR checks so member rows carry badges/notes.
+  const memberKycItems: NgoMemberDocumentReviewItem[] = []
+  const hasMembersField = Array.isArray(item.members)
+  const hasMemberDocs = documents.some((doc) => isNgoMemberDocumentKey(doc.key))
+  if (hasMembersField || hasMemberDocs) {
+    const members = normalizeNgoMembers(item.members)
+    if (entityType) {
+      const minMembers = getMinimumNgoMemberCount(entityType)
+      if (members.length < minMembers) {
+        pushUniqueFlag(reviewFlags, {
+          code: 'missing_required',
+          track: 'kyc',
+          severity: 'error',
+          message: `Minimum ${minMembers} member${minMembers === 1 ? '' : 's'} required for ${entityType}; only ${members.length} submitted.`,
+          field: 'Members',
+        })
+      }
+    }
+
+    const seenMemberKeys = new Set<string>()
+    for (let index = 0; index < members.length; index++) {
+      const member = members[index]
+      const memberLabel = member.name || `Member ${index + 1}`
+
+      for (const kind of ['pan', 'aadhaar'] as const) {
+        const docKey = ngoMemberDocumentKey(member.id, kind)
+        seenMemberKeys.add(docKey)
+        const doc = docsByKey.get(docKey)
+        const status: NgoChecklistItemStatus = doc
+          ? deriveUploadedStatus({
+              spec: { key: docKey, track: 'kyc' } as NgoChecklistItemSpec,
+              doc,
+              verificationStatus,
+              reverificationPending,
+              operationalAuditStatus,
+              documentStatuses: input.documentStatuses,
+            })
+          : 'missing'
+
+        const memberReviewItem: NgoMemberDocumentReviewItem = {
+          key: docKey,
+          memberId: member.id,
+          memberName: memberLabel,
+          ...(member.designation ? { memberDesignation: member.designation } : {}),
+          kind,
+          label: kind === 'pan' ? 'PAN Card' : 'Aadhaar Card',
+          crossVerificationProcedure:
+            kind === 'pan'
+              ? 'Match member name and PAN number with PAN card'
+              : 'Match member name and Aadhaar number with Aadhaar card',
+          status,
+          ...(doc ? { document: doc } : {}),
+          flags: [],
+        }
+
+        if (!doc) {
+          const label = getNgoMemberDocumentLabel(memberLabel, kind)
+          const message = `Missing required member document: ${label}.`
+          addItemFlag(memberReviewItem, 'missing_required', message)
+          pushUniqueFlag(reviewFlags, {
+            code: 'missing_required',
+            track: 'kyc',
+            severity: 'error',
+            message,
+            documentKey: docKey,
+            label,
+          })
+        }
+
+        if (kind === 'pan' && member.pan && !NGO_MEMBER_PAN_RE.test(member.pan)) {
+          const message = `Entered PAN number format appears invalid for ${memberLabel}.`
+          addItemFlag(memberReviewItem, 'expired_or_invalid', message)
+          pushUniqueFlag(reviewFlags, {
+            code: 'expired_or_invalid',
+            track: 'kyc',
+            severity: 'warning',
+            message,
+            field: `${memberLabel} — PAN Number`,
+          })
+        }
+
+        if (kind === 'aadhaar' && member.aadhaar && !NGO_MEMBER_AADHAAR_RE.test(member.aadhaar)) {
+          const message = `Entered Aadhaar number format appears invalid for ${memberLabel}.`
+          addItemFlag(memberReviewItem, 'expired_or_invalid', message)
+          pushUniqueFlag(reviewFlags, {
+            code: 'expired_or_invalid',
+            track: 'kyc',
+            severity: 'warning',
+            message,
+            field: `${memberLabel} — Aadhaar Number`,
+          })
+        }
+
+        memberKycItems.push(memberReviewItem)
+      }
+    }
+
+    for (const doc of documents) {
+      if (seenMemberKeys.has(doc.key)) continue
+      const parsed = parseNgoMemberDocumentKey(doc.key)
+      if (!parsed) continue
+      const inferredName =
+        doc.member_name?.trim() ||
+        doc.label.replace(/\s+—\s+(PAN Card|Aadhaar Card)(\s*\(updated\))?$/i, '').trim() ||
+        'Member'
+      memberKycItems.push({
+        key: doc.key,
+        memberId: doc.member_id || parsed.memberId,
+        memberName: inferredName,
+        ...(doc.member_designation?.trim() ? { memberDesignation: doc.member_designation.trim() } : {}),
+        kind: parsed.kind,
+        label: parsed.kind === 'pan' ? 'PAN Card' : 'Aadhaar Card',
+        crossVerificationProcedure:
+          parsed.kind === 'pan'
+            ? 'Match member name and PAN number with PAN card'
+            : 'Match member name and Aadhaar number with Aadhaar card',
+        status: deriveUploadedStatus({
+          spec: { key: doc.key, track: 'kyc' } as NgoChecklistItemSpec,
+          doc,
+          verificationStatus,
+          reverificationPending,
+          operationalAuditStatus,
+          documentStatuses: input.documentStatuses,
+        }),
+        document: doc,
+        flags: [],
       })
     }
   }
@@ -435,6 +576,16 @@ export function evaluateNgoChecklistReview(
       const matchingItem = reviewItems.find((entry) => entry.document?.label === source.document)
       if (matchingItem) {
         addItemFlag(matchingItem, 'field_mismatch', `${comparison.field} mismatch on ${source.document}.`)
+      }
+      const matchingMemberItem = memberKycItems.find(
+        (entry) => entry.document?.label === source.document
+      )
+      if (matchingMemberItem) {
+        addItemFlag(
+          matchingMemberItem,
+          'field_mismatch',
+          `${comparison.field} mismatch on ${source.document}.`
+        )
       }
     }
   }
@@ -535,11 +686,13 @@ export function evaluateNgoChecklistReview(
   // OCR clarity / unreadable scan checks & fallback CIN check when comparisons weren't passed.
   for (const doc of documents) {
     const matchingItem = reviewItems.find((entry) => entry.document?.id === doc.id)
+    const matchingMemberItem = memberKycItems.find((entry) => entry.document?.id === doc.id)
     const track = matchingItem?.track || getNgoChecklistItem(doc.key)?.track || 'kyc'
 
     if (doc.ocr_status === 'failed') {
       const message = `Could not read ${doc.label} automatically. Open the file and verify manually.`
       if (matchingItem) addItemFlag(matchingItem, 'unclear_ocr', message)
+      if (matchingMemberItem) addItemFlag(matchingMemberItem, 'unclear_ocr', message)
       pushUniqueFlag(reviewFlags, {
         code: 'unclear_ocr',
         track,
@@ -552,10 +705,11 @@ export function evaluateNgoChecklistReview(
     } else if (
       doc.ocr_status === 'completed' &&
       doc.ocr_fields.length === 0 &&
-      NGO_CORE_OCR_DOC_KEY_SET.has(doc.key)
+      (NGO_CORE_OCR_DOC_KEY_SET.has(doc.key) || isNgoMemberDocumentKey(doc.key))
     ) {
       const message = `No readable KYC fields were extracted from ${doc.label}. Check scan clarity manually.`
       if (matchingItem) addItemFlag(matchingItem, 'unclear_ocr', message)
+      if (matchingMemberItem) addItemFlag(matchingMemberItem, 'unclear_ocr', message)
       pushUniqueFlag(reviewFlags, {
         code: 'unclear_ocr',
         track,
@@ -593,6 +747,7 @@ export function evaluateNgoChecklistReview(
   return {
     entityType,
     kycItems,
+    ...(memberKycItems.length > 0 ? { memberKycItems } : {}),
     operationalAuditItems,
     mismatchedEntityDocuments,
     flags: reviewFlags,

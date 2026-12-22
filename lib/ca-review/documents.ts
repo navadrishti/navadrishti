@@ -2,6 +2,12 @@ import { getComplianceDocumentUrl } from '@/lib/auth'
 import { reverificationDocumentLabels } from '@/lib/reverification'
 import type { CAReviewDocument } from '@/lib/ca-review-types'
 import { getNgoChecklistItem, type NgoChecklistTrack } from '@/lib/ngo-verification/checklist'
+import {
+  getNgoMemberDocumentLabel,
+  normalizeNgoMembers,
+  parseNgoMemberDocumentKey,
+  type NgoMemberRecord,
+} from '@/lib/ngo-verification/members'
 import { parseJsonObject } from '@/lib/utils'
 import { isTrustedDocumentUrl } from './document-urls'
 import {
@@ -51,7 +57,8 @@ function reviewFileUrl(storageValue: string): string {
 function documentsFromMap(
   map: Record<string, unknown>,
   prefix: string,
-  track?: NgoChecklistTrack
+  track?: NgoChecklistTrack,
+  membersById?: Map<string, NgoMemberRecord>
 ): CAReviewDocument[] {
   return Object.entries(map)
     .map(([key, value]) => {
@@ -62,15 +69,29 @@ function documentsFromMap(
       } else if (!isTrustedDocumentUrl(storageValue)) {
         return null
       }
+      const parsedMember = track === 'kyc' ? parseNgoMemberDocumentKey(key) : null
+      const member = parsedMember ? membersById?.get(parsedMember.memberId) : undefined
       const resolvedTrack =
         track === 'kyc'
-          ? getNgoChecklistItem(key)?.track || 'kyc'
+          ? parsedMember
+            ? 'kyc'
+            : getNgoChecklistItem(key)?.track || 'kyc'
           : track
       return {
         id: `${prefix}-${key}`,
         key,
         ...(resolvedTrack ? { track: resolvedTrack } : {}),
-        label: documentLabel(key),
+        ...(parsedMember
+          ? {
+              member_id: parsedMember.memberId,
+              member_name: member?.name || '',
+              member_designation: member?.designation || '',
+              member_doc_type: parsedMember.kind,
+            }
+          : {}),
+        label: parsedMember
+          ? getNgoMemberDocumentLabel(member?.name || '', parsedMember.kind)
+          : documentLabel(key),
         file_name: fileNameFromUrl(storageValue, `${key}.pdf`),
         file_url: reviewFileUrl(storageValue),
         is_image: isImageUrl(storageValue),
@@ -96,11 +117,19 @@ export function extractDocuments(profileData: Record<string, unknown>, profileKe
   const verificationDocuments = parseJsonObject(profileData.verification_documents)
   const typeBlock = parseJsonObject(verificationDocuments[profileKey])
   const baseTrack: NgoChecklistTrack | undefined = profileKey === 'ngo' ? 'kyc' : undefined
-  const docs = documentsFromMap(parseJsonObject(typeBlock.documents), prefix, baseTrack)
+  const baseEntered = parseJsonObject(typeBlock.entered_fields)
+  const stagedEntered = parseJsonObject(typeBlock.reverification_entered_fields)
+  const stagedMembers = normalizeNgoMembers(stagedEntered.members)
+  const baseMembers = normalizeNgoMembers(baseEntered.members)
+  const members = stagedMembers.length > 0 ? stagedMembers : baseMembers
+  const membersById = new Map(members.map((member) => [member.id, member]))
+
+  const docs = documentsFromMap(parseJsonObject(typeBlock.documents), prefix, baseTrack, membersById)
   const staged = documentsFromMap(
     parseJsonObject(typeBlock.reverification_documents),
     `${prefix}-reverify`,
-    baseTrack
+    baseTrack,
+    membersById
   )
 
   if (profileKey === 'ngo') {

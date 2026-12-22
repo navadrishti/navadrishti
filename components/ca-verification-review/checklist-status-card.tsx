@@ -9,9 +9,11 @@ import type {
   NgoChecklistItemStatus,
   NgoChecklistReviewItem,
   NgoChecklistReviewSummary,
+  NgoMemberDocumentReviewItem,
   NgoReviewFlagCode,
 } from '@/lib/ca-review-types'
 import { DocumentFileViewer } from './document-file-viewer'
+import { MembersKycDocumentsSection } from './members-kyc-documents-section'
 
 const STATUS_META: Record<NgoChecklistItemStatus, { label: string; className: string }> = {
   missing: {
@@ -91,7 +93,10 @@ function ChecklistItemRow({
   entry,
   onView,
 }: {
-  entry: NgoChecklistReviewItem
+  entry: Pick<
+    NgoChecklistReviewItem,
+    'key' | 'label' | 'crossVerificationProcedure' | 'status' | 'flags' | 'note' | 'notes' | 'document'
+  > & { entitySpecific?: boolean }
   onView: (doc: CAReviewDocument) => void
 }) {
   const statusMeta = STATUS_META[entry.status]
@@ -164,12 +169,39 @@ function ChecklistItemRow({
   )
 }
 
+type MemberChecklistGroup = {
+  id: string
+  name: string
+  designation?: string
+  items: NgoMemberDocumentReviewItem[]
+}
+
+function groupMemberChecklistItems(items: NgoMemberDocumentReviewItem[]): MemberChecklistGroup[] {
+  const groups = new Map<string, MemberChecklistGroup>()
+  for (const item of items) {
+    const existing = groups.get(item.memberId)
+    if (existing) {
+      existing.items.push(item)
+    } else {
+      groups.set(item.memberId, {
+        id: item.memberId,
+        name: item.memberName,
+        designation: item.memberDesignation,
+        items: [item],
+      })
+    }
+  }
+  return Array.from(groups.values())
+}
+
 export function ChecklistStatusCard({
   title,
   description,
   items,
   summary,
   mismatchedDocuments = [],
+  memberItems = [],
+  memberDocuments = [],
   emptyMessage = 'No checklist items available.',
 }: {
   title: string
@@ -177,6 +209,8 @@ export function ChecklistStatusCard({
   items: NgoChecklistReviewItem[]
   summary: NgoChecklistReviewSummary
   mismatchedDocuments?: CAReviewDocument[]
+  memberItems?: NgoMemberDocumentReviewItem[]
+  memberDocuments?: CAReviewDocument[]
   emptyMessage?: string
 }) {
   const [viewing, setViewing] = useState<CAReviewDocument | null>(null)
@@ -184,6 +218,7 @@ export function ChecklistStatusCard({
 
   const applicableItems = sortChecklistItems(items.filter((entry) => entry.applicable))
   const notApplicableItems = sortChecklistItems(items.filter((entry) => !entry.applicable))
+  const memberGroups = groupMemberChecklistItems(memberItems)
 
   return (
     <Card>
@@ -302,6 +337,38 @@ export function ChecklistStatusCard({
                   </div>
                 ) : null}
               </>
+            )}
+
+            {memberGroups.length > 0 ? (
+              <div className="space-y-3 pt-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Members KYC Documents ({memberItems.length})
+                </p>
+                <div className="space-y-3">
+                  {memberGroups.map((group) => (
+                    <div
+                      key={group.id}
+                      className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-3"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-slate-900">{group.name}</p>
+                        {group.designation ? (
+                          <Badge variant="outline" className="border-slate-200 bg-white text-slate-700">
+                            {group.designation}
+                          </Badge>
+                        ) : null}
+                      </div>
+                      <div className="divide-y divide-slate-200 overflow-visible rounded-lg border border-slate-200">
+                        {group.items.map((entry) => (
+                          <ChecklistItemRow key={entry.key} entry={entry} onView={setViewing} />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <MembersKycDocumentsSection documents={memberDocuments} onSelect={setViewing} />
             )}
           </>
         )}

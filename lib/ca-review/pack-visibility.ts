@@ -51,6 +51,7 @@ export function sanitizeCaReviewItem<T extends object>(item: T): T {
     compliance_tag_options: [],
     applicability_flags: {},
     operational_audit_applicability_flags: {},
+    members: [],
     checklist_review: null,
     ca_badge_number: null,
   }

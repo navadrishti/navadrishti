@@ -8,6 +8,7 @@ import type {
   NgoApplicabilityFlags,
   NgoOperationalConditionKey,
 } from '@/lib/ngo-verification/checklist'
+import type { NgoMemberRecord } from '@/lib/ngo-verification/members'
 
 export type CAReviewEntityType = 'individuals' | 'companies' | 'ngos'
 
@@ -49,6 +50,7 @@ export type CAReviewItem = {
   registration_type?: string
   applicability_flags?: NgoApplicabilityFlags
   operational_audit_applicability_flags?: Partial<Record<NgoOperationalConditionKey, boolean>>
+  members?: NgoMemberRecord[]
   checklist_review?: NgoChecklistReviewResult | null
   reverification_pending?: boolean
   allotted_compliance_tags?: CaComplianceTagKey[]

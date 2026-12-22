@@ -6,6 +6,10 @@ import {
   type NgoConditionKey,
   type NgoEntityType,
 } from '@/lib/ngo-verification/checklist'
+import {
+  ngoMemberDocumentKey,
+  normalizeNgoMembers,
+} from '@/lib/ngo-verification/members'
 import { compactId, valuesMatch, type FieldKind } from './field-matching'
 
 type CrossFieldSpec = {
@@ -13,6 +17,7 @@ type CrossFieldSpec = {
   kind: FieldKind
   labels: string[]
   enteredKey?: string
+  enteredValue?: string
   docKeys?: string[]
 }
 
@@ -333,19 +338,6 @@ function buildNgoEntityTypeComparison(
   }
 
   for (const doc of documents) {
-    const spec = getNgoChecklistItem(doc.key)
-    if (spec?.entitySpecific) {
-      const matchesEntity = entityType ? spec.entities.includes(entityType) : false
-      const value = matchesEntity && entityType ? entityType : spec.entities.join(' / ')
-      sources.push({
-        document: doc.label,
-        value,
-        origin: 'document',
-        deviation: Boolean(entityType && !matchesEntity),
-      })
-      continue
-    }
-
     if (
       (entityType === 'Trust' || entityType === 'Society') &&
       NGO_NON_SECTION8_CIN_CHECK_KEYS.has(doc.key) &&
@@ -356,6 +348,19 @@ function buildNgoEntityTypeComparison(
         value: 'Section 8 (CIN detected)',
         origin: 'document',
         deviation: true,
+      })
+      continue
+    }
+
+    const spec = getNgoChecklistItem(doc.key)
+    if (spec?.entitySpecific) {
+      const matchesEntity = entityType ? spec.entities.includes(entityType) : false
+      const value = matchesEntity && entityType ? entityType : spec.entities.join(' / ')
+      sources.push({
+        document: doc.label,
+        value,
+        origin: 'document',
+        deviation: Boolean(entityType && !matchesEntity),
       })
     }
   }
@@ -401,15 +406,72 @@ function pickCanonicalValue(kind: FieldKind, values: string[]) {
   return best
 }
 
+function buildNgoMemberCrossFields(item: Record<string, unknown>): CrossFieldSpec[] {
+  const members = normalizeNgoMembers(item.members)
+  if (members.length === 0) return []
+
+  const nameCounts = new Map<string, number>()
+  for (const member of members) {
+    const key = member.name.trim().toLowerCase()
+    if (key) nameCounts.set(key, (nameCounts.get(key) || 0) + 1)
+  }
+
+  const specs: CrossFieldSpec[] = []
+  for (let index = 0; index < members.length; index++) {
+    const member = members[index]
+    const rawName = member.name.trim()
+    const isDuplicateName = rawName ? (nameCounts.get(rawName.toLowerCase()) || 0) > 1 : false
+    const title = rawName
+      ? isDuplicateName
+        ? `${rawName} (#${index + 1})`
+        : rawName
+      : `Member ${index + 1}`
+    const panDocKey = ngoMemberDocumentKey(member.id, 'pan')
+    const aadhaarDocKey = ngoMemberDocumentKey(member.id, 'aadhaar')
+
+    specs.push(
+      {
+        field: `${title} — Name`,
+        kind: 'name',
+        labels: ['Full Name', 'Name', 'Account Holder Name'],
+        enteredValue: member.name,
+        docKeys: [panDocKey, aadhaarDocKey],
+      },
+      {
+        field: `${title} — PAN Number`,
+        kind: 'id',
+        labels: ['PAN Number'],
+        enteredValue: member.pan,
+        docKeys: [panDocKey],
+      },
+      {
+        field: `${title} — Aadhaar Number`,
+        kind: 'id',
+        labels: ['Aadhaar Number', 'Aadhaar'],
+        enteredValue: member.aadhaar,
+        docKeys: [aadhaarDocKey],
+      }
+    )
+  }
+
+  return specs
+}
+
 function compareSpec(
   spec: CrossFieldSpec,
   documents: CAReviewDocument[],
   item: Record<string, unknown>
 ): CAFieldComparison {
-  const enteredValue = spec.enteredKey ? String(item[spec.enteredKey] || '').trim() : ''
+  const hasEnteredInput = spec.enteredValue !== undefined || Boolean(spec.enteredKey)
+  const enteredValue =
+    spec.enteredValue !== undefined
+      ? spec.enteredValue.trim()
+      : spec.enteredKey
+        ? String(item[spec.enteredKey] || '').trim()
+        : ''
   const sources: CAFieldComparisonSource[] = []
 
-  if (spec.enteredKey) {
+  if (hasEnteredInput) {
     sources.push({
       document: FORM_INPUT_LABEL,
       value: enteredValue,
@@ -458,8 +520,9 @@ export function buildCrossDocumentComparisons(
 ): CAFieldComparison[] {
   if (type === 'ngos') {
     const rows = buildNgoCrossFields(item, documents).map((spec) => compareSpec(spec, documents, item))
+    const memberRows = buildNgoMemberCrossFields(item).map((spec) => compareSpec(spec, documents, item))
     const entityRow = buildNgoEntityTypeComparison(item, documents)
-    return entityRow ? [...rows, entityRow] : rows
+    return entityRow ? [...rows, ...memberRows, entityRow] : [...rows, ...memberRows]
   }
 
   const specs = type === 'individuals' ? INDIVIDUAL_CROSS_FIELDS : COMPANY_CROSS_FIELDS

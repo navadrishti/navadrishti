@@ -4,6 +4,7 @@ import type {
   CAReviewDocument,
   NgoChecklistReviewResult,
 } from '@/lib/ca-review-types'
+import type { NgoMemberRecord } from '@/lib/ngo-verification/members'
 import { parseJsonObject } from '@/lib/utils'
 
 export type VerificationQueueRow = {
@@ -33,6 +34,7 @@ export type CAQueueItem = {
   reverification_pending?: boolean
   field_comparisons?: CAFieldComparison[]
   checklist_review?: NgoChecklistReviewResult | null
+  members?: NgoMemberRecord[]
   [key: string]: unknown
 }
 

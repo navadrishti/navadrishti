@@ -14,6 +14,7 @@ import {
   sanitizeNgoOperationalApplicabilityFlags,
   type NgoApplicabilityFlags,
 } from '@/lib/ngo-verification/checklist'
+import { normalizeNgoMembers, type NgoMemberRecord } from '@/lib/ngo-verification/members'
 import { parseJsonObject } from '@/lib/utils'
 import { buildCrossDocumentComparisons } from './cross-field-comparisons'
 import { extractDocuments } from './documents'
@@ -93,6 +94,16 @@ function resolveNgoApplicabilityFlags(
     inferred.hasCharityFilings = false
   }
   return inferred
+}
+
+function resolveNgoMembers(
+  typeBlock: Record<string, unknown>,
+  reverifying: boolean
+): NgoMemberRecord[] {
+  const baseEntered = parseJsonObject(typeBlock.entered_fields)
+  const stagedEntered = reverifying ? parseJsonObject(typeBlock.reverification_entered_fields) : {}
+  const stagedMembers = normalizeNgoMembers(stagedEntered.members)
+  return stagedMembers.length > 0 ? stagedMembers : normalizeNgoMembers(baseEntered.members)
 }
 
 export function mapQueueItem(type: CAQueueType, row: VerificationQueueRow): CAQueueItem {
@@ -209,6 +220,7 @@ export function mapQueueItem(type: CAQueueType, row: VerificationQueueRow): CAQu
             operational_audit_applicability_flags: livePack
               ? sanitizeNgoOperationalApplicabilityFlags(typeBlock.operational_audit_applicability_flags)
               : {},
+            members: livePack ? resolveNgoMembers(typeBlock, reverifying) : [],
             allotted_compliance_tags: livePack
               ? getCaComplianceTags(profileData, user.verification_status || row.verification_status)
               : [],

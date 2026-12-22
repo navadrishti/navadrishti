@@ -27,6 +27,10 @@ export type CAReviewDocument = {
   is_image: boolean
   ocr_fields: { label: string; value: string }[]
   ocr_status?: 'pending' | 'completed' | 'failed' | 'skipped'
+  member_id?: string
+  member_name?: string
+  member_designation?: string
+  member_doc_type?: 'pan' | 'aadhaar'
 }
 
 export type CAFieldComparisonSource = {
@@ -100,9 +104,25 @@ export type NgoChecklistReviewSummary = {
   notApplicable: number
 }
 
+export type NgoMemberDocumentReviewItem = {
+  key: string
+  memberId: string
+  memberName: string
+  memberDesignation?: string
+  kind: 'pan' | 'aadhaar'
+  label: string
+  crossVerificationProcedure: string
+  status: NgoChecklistItemStatus
+  document?: CAReviewDocument
+  flags: NgoReviewFlagCode[]
+  note?: string
+  notes?: string[]
+}
+
 export type NgoChecklistReviewResult = {
   entityType: NgoEntityType | null
   kycItems: NgoChecklistReviewItem[]
+  memberKycItems?: NgoMemberDocumentReviewItem[]
   operationalAuditItems: NgoChecklistReviewItem[]
   mismatchedEntityDocuments: CAReviewDocument[]
   flags: NgoReviewFlag[]

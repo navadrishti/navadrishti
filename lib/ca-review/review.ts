@@ -12,6 +12,7 @@ import {
   NGO_CORE_OCR_PRIORITY_GROUPS,
   getNgoChecklistItem,
 } from '@/lib/ngo-verification/checklist'
+import { isNgoMemberDocumentKey } from '@/lib/ngo-verification/members'
 import { parseJsonObject } from '@/lib/utils'
 import { buildCrossDocumentComparisons } from './cross-field-comparisons'
 import { isPendingUpload } from './documents'
@@ -185,12 +186,17 @@ async function applyOcr(type: CAQueueType, row: VerificationQueueRow, item: CAQu
     (a, b) => a.priority - b.priority || Number(b.pending) - Number(a.pending) || a.index - b.index
   )
 
-  for (const [rank, candidate] of uncachedCandidates.entries()) {
+  let nonMemberOcrCount = 0
+  for (const candidate of uncachedCandidates) {
     const { doc, index, cacheKey } = candidate
-    if (rank >= MAX_OCR_DOCS) {
-      overLimit = true
-      results[index] = { ...doc, ocr_fields: [], ocr_status: 'skipped' }
-      continue
+    const isMemberKycDoc = type === 'ngos' && isNgoMemberDocumentKey(doc.key)
+    if (!isMemberKycDoc) {
+      if (nonMemberOcrCount >= MAX_OCR_DOCS) {
+        overLimit = true
+        results[index] = { ...doc, ocr_fields: [], ocr_status: 'skipped' }
+        continue
+      }
+      nonMemberOcrCount += 1
     }
 
     if (serviceDown) {
