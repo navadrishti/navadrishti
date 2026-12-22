@@ -197,7 +197,90 @@ describe('extractVisibleKycFields', () => {
     expect(canonicalizeOcrLabel('Aadhaar No')).toBe('Aadhaar Number')
     expect(canonicalizeOcrLabel('GST No')).toBe('GSTIN')
     expect(canonicalizeOcrLabel("Father's Name")).toBe("Father's Name")
+    expect(canonicalizeOcrLabel('TAN')).toBe('TAN Number')
+    expect(canonicalizeOcrLabel('TAN No.')).toBe('TAN Number')
+    expect(canonicalizeOcrLabel('Tax Deduction Account Number')).toBe('TAN Number')
+    expect(canonicalizeOcrLabel('Darpan ID')).toBe('NGO Darpan ID')
+    expect(canonicalizeOcrLabel('NITI Aayog Darpan ID')).toBe('NGO Darpan ID')
+    expect(canonicalizeOcrLabel('NGO Darpan Unique ID')).toBe('NGO Darpan ID')
+    expect(canonicalizeOcrLabel('Section 8 Licence')).toBe('Section 8 Licence Number')
+    expect(canonicalizeOcrLabel('Section 8 License No.')).toBe('Section 8 Licence Number')
+    expect(canonicalizeOcrLabel('Sec. 8 Licence Number')).toBe('Section 8 Licence Number')
     expect(canonicalizeOcrLabel('Unknown Field')).toBe('')
+  })
+
+  it('extracts and confirms TAN Number, NGO Darpan ID, and Section 8 Licence Number', async () => {
+    vi.stubEnv('CLOUDINARY_CLOUD_NAME', 'demo')
+    vi.stubEnv('GEMINI_API_KEY', 'test-key')
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/pdf' }),
+        arrayBuffer: async () => new TextEncoder().encode('%PDF-1.4 sample').buffer,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      fields: [
+                        { label: 'TAN No.', value: 'MUMT12345A', verbatim: 'TAN No. MUMT12345A' },
+                        { label: 'Darpan ID', value: 'MH/2021/0001234', verbatim: 'Unique ID MH/2021/0001234' },
+                        { label: 'Section 8 License', value: '123456', verbatim: 'Licence No. 123456' },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      checks: [
+                        { value: 'MUMT12345A', found: true, quote: 'TAN No. MUMT12345A' },
+                        { value: 'MH/2021/0001234', found: true, quote: 'Unique ID MH/2021/0001234' },
+                        { value: '123456', found: true, quote: 'Licence No. 123456' },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      })
+
+    vi.stubGlobal('fetch', fetchSpy)
+    try {
+      const { extractVisibleKycFields } = await import('@/lib/gemini-vision')
+      const fields = await extractVisibleKycFields({
+        label: 'Section 8 Licence',
+        fileName: 'licence.pdf',
+        fileUrl: 'https://res.cloudinary.com/demo/raw/upload/licence.pdf',
+      })
+      expect(fields).toEqual([
+        { label: 'TAN Number', value: 'MUMT12345A' },
+        { label: 'NGO Darpan ID', value: 'MH/2021/0001234' },
+        { label: 'Section 8 Licence Number', value: '123456' },
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    }
   })
 
   it('refuses to download documents from outside the Cloudinary cloud', async () => {
@@ -323,6 +406,98 @@ describe('NGO verification', () => {
       })
     )
     expect(response.status).toBe(400)
+  })
+
+  it('rejects NGO initiate via API when entity-specific documents are missing', async () => {
+    supabaseFake.queue(
+      'users.select',
+      { data: { user_type: 'ngo' } },
+      { data: { profile_data: {} } }
+    )
+    const response = await ngoVerification(
+      jsonRequest('http://localhost/api/verification/ngo', {
+        token: tokenFor(7, 'ngo'),
+        body: {
+          action: 'initiate',
+          organizationName: 'Asha Trust',
+          registrationNumber: 'TR-1',
+          registrationType: 'Trust',
+          panNumber: 'AAATA1234B',
+          documents: {
+            ngoPanCard: doc(7, 'pan', 'ngo'),
+            ngoAddressProof: doc(7, 'addr', 'ngo'),
+            ngoAppointmentAmendmentRecords: doc(7, 'appt', 'ngo'),
+            ngoAuditedFinancialStatements: doc(7, 'audit', 'ngo'),
+            bankStatement: doc(7, 'bank', 'ngo'),
+            ngoMeetingMinutesResolutions: doc(7, 'min', 'ngo'),
+            ngoBankSignatoryResolutions: doc(7, 'sig', 'ngo'),
+            ngoTrustRegistrationCertificate: doc(7, 'cert', 'ngo'),
+            ngoTrusteesKyc: doc(7, 'kyc', 'ngo'),
+          },
+        },
+      })
+    )
+    expect(response.status).toBe(400)
+    expect((await response.json()).error).toMatch(/Registered Trust Deed/)
+  })
+
+  it('accepts a complete Section 8 NGO initiate via API', async () => {
+    supabaseFake.queue(
+      'users.select',
+      { data: { user_type: 'ngo' } },
+      { data: { profile_data: {} } },
+      { data: { verification_status: 'unverified', profile_data: {} } }
+    )
+    supabaseFake.queue('ngo_verifications.select', { data: null })
+    supabaseFake.queue('ngo_verifications.insert', { data: { id: 1 } })
+    supabaseFake.queue('users.update', { data: { id: 7 } })
+    const section8Members = Array.from({ length: 4 }, (_, idx) => ({
+      id: `member-${idx + 1}`,
+      name: `Director ${idx + 1}`,
+      designation: idx < 2 ? 'Director' : 'Member',
+      pan: `ABCDE123${idx}F`,
+      aadhaar: `12345678901${idx}`,
+    }))
+    const section8MemberDocs = Object.fromEntries(
+      section8Members.flatMap((member) => [
+        [`ngoMember_${member.id}_pan`, doc(7, `${member.id}-pan`, 'ngo')],
+        [`ngoMember_${member.id}_aadhaar`, doc(7, `${member.id}-aadhaar`, 'ngo')],
+      ])
+    )
+    const response = await ngoVerification(
+      jsonRequest('http://localhost/api/verification/ngo', {
+        token: tokenFor(7, 'ngo'),
+        body: {
+          action: 'initiate',
+          organizationName: 'Asha Section 8 Foundation',
+          registrationNumber: 'S8-1',
+          registrationType: 'Section 8',
+          panNumber: 'AAATA1234B',
+          cinNumber: 'U85100MH2020NPL123456',
+          section8LicenceNumber: 'LIC-8',
+          members: section8Members,
+          documents: {
+            ngoSection8IncorporationCertificate: doc(7, 'coi', 'ngo'),
+            ngoSection8McaMasterData: doc(7, 'mca', 'ngo'),
+            ngoMoa: doc(7, 'moa', 'ngo'),
+            ngoSection8Licence: doc(7, 'lic', 'ngo'),
+            ngoSection8Aoa: doc(7, 'aoa', 'ngo'),
+            ngoSection8DirectorsKyc: doc(7, 'dir', 'ngo'),
+            ngoSection8RocFilings: doc(7, 'roc', 'ngo'),
+            ngoPanCard: doc(7, 'pan', 'ngo'),
+            ngoAddressProof: doc(7, 'addr', 'ngo'),
+            ngoAppointmentAmendmentRecords: doc(7, 'appt', 'ngo'),
+            ngoAuditedFinancialStatements: doc(7, 'audit', 'ngo'),
+            bankStatement: doc(7, 'bank', 'ngo'),
+            ngoMeetingMinutesResolutions: doc(7, 'min', 'ngo'),
+            ngoBankSignatoryResolutions: doc(7, 'sig', 'ngo'),
+            ...section8MemberDocs,
+          },
+        },
+      })
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ success: true, mode: 'manual' })
   })
 
   it.each([
