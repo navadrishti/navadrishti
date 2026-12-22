@@ -86,6 +86,7 @@ export type NgoChecklistReviewItem = {
   document?: CAReviewDocument
   flags: NgoReviewFlagCode[]
   note?: string
+  notes?: string[]
 }
 
 export type NgoChecklistReviewSummary = {

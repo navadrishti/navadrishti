@@ -3,12 +3,15 @@
 import type { CAFieldComparison, CAReviewDocument } from '@/lib/ca-review-types'
 import { hasLiveVerificationPack, sanitizeCaReviewItem } from '@/lib/ca-review/pack-visibility'
 import { BasicInformationCard } from './ca-verification-review/basic-information-card'
+import { ChecklistStatusCard } from './ca-verification-review/checklist-status-card'
 import { ComparisonCard } from './ca-verification-review/comparison-card'
 import { ComplianceTagsCard } from './ca-verification-review/compliance-tags-card'
 import { DocumentFieldsCard } from './ca-verification-review/document-fields-card'
 import { DocumentsCard } from './ca-verification-review/documents-card'
+import { ReviewFlagsAlert } from './ca-verification-review/review-flags-alert'
 import type { CAReviewEntityType, CAReviewItem } from './ca-verification-review/types'
 
+export { CaReviewActionFooter } from './ca-verification-review/ca-review-action-footer'
 export { DocumentFileViewer } from './ca-verification-review/document-file-viewer'
 export { caReviewDescription, canCaDecide, isCaReviewLocked } from './ca-verification-review/helpers'
 export type { CAReviewItem } from './ca-verification-review/types'
@@ -39,6 +42,10 @@ export function CAVerificationReview({
     <>
       <BasicInformationCard item={reviewItem} type={type} />
 
+      {type === 'ngos' && !ocrLoading && reviewItem.checklist_review ? (
+        <ReviewFlagsAlert checklistReview={reviewItem.checklist_review} />
+      ) : null}
+
       {type === 'ngos' ? (
         <ComplianceTagsCard
           options={reviewItem.compliance_tag_options}
@@ -48,6 +55,28 @@ export function CAVerificationReview({
           readOnly={readOnly}
           ocrLoading={ocrLoading}
         />
+      ) : null}
+
+      {type === 'ngos' && reviewItem.checklist_review ? (
+        <>
+          <ChecklistStatusCard
+            key={`${reviewItem.id}-kyc`}
+            title="Statutory & Financial (KYC) Documents"
+            description="Entity-specific and common verification requirements aligned with the CA checklist."
+            items={reviewItem.checklist_review.kycItems}
+            summary={reviewItem.checklist_review.summary.kyc}
+            mismatchedDocuments={reviewItem.checklist_review.mismatchedEntityDocuments}
+            emptyMessage="NGO registration type is missing or unrecognized."
+          />
+          <ChecklistStatusCard
+            key={`${reviewItem.id}-operational`}
+            title="Operational & Audit Documents"
+            description="Operational, grant, and audit documents submitted separately from KYC onboarding."
+            items={reviewItem.checklist_review.operationalAuditItems}
+            summary={reviewItem.checklist_review.summary.operationalAudit}
+            emptyMessage="No operational or audit checklist items available."
+          />
+        </>
       ) : null}
 
       <DocumentsCard key={reviewItem.id} documents={documents} />

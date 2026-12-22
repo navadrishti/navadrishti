@@ -242,8 +242,16 @@ function addItemFlag(
   if (!reviewItem.flags.includes(code)) {
     reviewItem.flags.push(code)
   }
-  if (note && !reviewItem.note) {
-    reviewItem.note = note
+  if (note) {
+    if (!reviewItem.note) reviewItem.note = note
+    if (!reviewItem.notes) reviewItem.notes = []
+    if (!reviewItem.notes.includes(note)) reviewItem.notes.push(note)
+  }
+  if (
+    reviewItem.status === 'pending' &&
+    (code === 'field_mismatch' || code === 'entity_mismatch')
+  ) {
+    reviewItem.status = 'submitted'
   }
 }
 

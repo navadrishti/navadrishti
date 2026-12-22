@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { CAFieldComparison, CAReviewDocument } from '@/lib/ca-review-types'
 import { comparedDocumentNames, comparisonResult, sourceEmptyLabel } from './helpers'
@@ -7,9 +8,14 @@ function ComparisonRow({ row, documents }: { row: CAFieldComparison; documents: 
   const result = comparisonResult(row)
   const sources = Array.isArray(row.sources) ? row.sources : []
   const comparedNames = comparedDocumentNames(row, documents)
+  const isMismatch = row.status === 'mismatch'
 
   return (
-    <div className="border-b border-slate-100 pb-3 last:border-0 last:pb-0">
+    <div
+      className={`border-b border-slate-100 pb-3 last:border-0 last:pb-0 ${
+        isMismatch ? 'border-l-2 border-l-red-400 pl-3' : ''
+      }`}
+    >
       <p className="text-sm font-medium">{row.field}</p>
       <p className="text-sm text-slate-600">
         Compared: {comparedNames.join(', ')}
@@ -50,10 +56,31 @@ export function ComparisonCard({
   documents: CAReviewDocument[]
   ocrLoading: boolean
 }) {
+  const matchCount = comparisons.filter((entry) => entry.status === 'match').length
+  const mismatchCount = comparisons.filter((entry) => entry.status === 'mismatch').length
+  const incompleteCount = comparisons.filter((entry) => entry.status === 'incomplete').length
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg">Comparison across documents</CardTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-lg">Comparison across documents</CardTitle>
+          {!ocrLoading && comparisons.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              {mismatchCount > 0 ? (
+                <Badge variant="outline" className="border-red-300 bg-red-50 text-red-800">
+                  {mismatchCount} mismatch
+                </Badge>
+              ) : null}
+              <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-800">
+                {matchCount} match
+              </Badge>
+              <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-600">
+                {incompleteCount} incomplete
+              </Badge>
+            </div>
+          ) : null}
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
         {ocrLoading ? (
