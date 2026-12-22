@@ -8,6 +8,7 @@ import {
   NGO_ENTITY_TYPES,
   type NgoKycConditionKey,
 } from '@/lib/ngo-verification/checklist';
+import { getNgoMemberEntityConfig } from '@/lib/ngo-verification/members';
 import { cn } from '@/lib/utils';
 import type { NgoRegistrationType, VerificationFormData } from './types';
 
@@ -55,7 +56,23 @@ export function NgoDetailsSection({ formData, update }: NgoDetailsSectionProps) 
           <Label>Registration Type *</Label>
           <Select
             value={formData.ngoRegistrationType}
-            onValueChange={(value) => update({ ngoRegistrationType: value as NgoRegistrationType })}
+            onValueChange={(value) => {
+              const nextEntity = value as NgoRegistrationType;
+              const prevPredefined = new Set(
+                getNgoMemberEntityConfig(formData.ngoRegistrationType).designations
+              );
+              const nextPredefined = new Set(
+                getNgoMemberEntityConfig(nextEntity).designations
+              );
+              update({
+                ngoRegistrationType: nextEntity,
+                ngoMembers: formData.ngoMembers.map((member) =>
+                  prevPredefined.has(member.designation) && !nextPredefined.has(member.designation)
+                    ? { ...member, designation: '' }
+                    : member
+                ),
+              });
+            }}
           >
             <SelectTrigger>
               <SelectValue placeholder="Select registration type" />

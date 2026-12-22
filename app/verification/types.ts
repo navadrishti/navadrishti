@@ -1,10 +1,13 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { NgoKycConditionKey, NgoUploadDocumentKey } from '@/lib/ngo-verification/checklist';
+import type { NgoMemberRecord } from '@/lib/ngo-verification/members';
 
 export type VerificationCategory = 'individual' | 'ngo' | 'company';
 export type Step = 1 | 2;
 export type NgoRegistrationType = 'Trust' | 'Society' | 'Section 8';
 export type FormErrors = Record<string, string>;
+
+export type NgoMemberDocumentKey = `ngoMember_${string}_${'pan' | 'aadhaar'}`;
 
 export type DocumentKey =
   | 'individualAadhaar'
@@ -14,7 +17,8 @@ export type DocumentKey =
   | 'companyPanCard'
   | 'companyGstCertificate'
   | 'companyAddressProof'
-  | NgoUploadDocumentKey;
+  | NgoUploadDocumentKey
+  | NgoMemberDocumentKey;
 
 export interface VerificationFormData {
   entityName: string;
@@ -39,6 +43,7 @@ export interface VerificationFormData {
   ngoCsr1RegistrationNumber: string;
   ngoCsr1ExpiryDate: string;
   ngoApplicability: Record<NgoKycConditionKey, boolean>;
+  ngoMembers: NgoMemberRecord[];
   companyCinNumber: string;
   companyGstNumber: string;
   companyGstApplicable: boolean;

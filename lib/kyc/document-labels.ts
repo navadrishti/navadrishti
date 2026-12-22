@@ -1,4 +1,5 @@
 import { NGO_DOCUMENT_LABELS } from '@/lib/ngo-verification/checklist';
+import { getNgoMemberDocumentLabel, parseNgoMemberDocumentKey } from '@/lib/ngo-verification/members';
 
 export const NON_NGO_DOCUMENT_LABELS = {
   individualAadhaar: 'Aadhaar Card',
@@ -16,6 +17,10 @@ export const VERIFICATION_DOCUMENT_LABELS: Record<string, string> = {
 };
 
 export function getVerificationDocumentLabel(key: string): string {
+  const parsedMember = parseNgoMemberDocumentKey(key);
+  if (parsedMember) {
+    return getNgoMemberDocumentLabel('', parsedMember.kind);
+  }
   return (
     VERIFICATION_DOCUMENT_LABELS[key] ||
     key.replace(/([A-Z])/g, ' $1').replace(/[_-]/g, ' ').trim()

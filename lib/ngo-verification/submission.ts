@@ -16,6 +16,12 @@ import {
   type NgoConditionKey,
   type NgoEntityType,
 } from './checklist';
+import {
+  getNgoMemberDocumentLabel,
+  ngoMemberDocumentKey,
+  normalizeNgoMembers,
+  validateNgoMembers,
+} from './members';
 import { initiateBlockedByStatus } from '@/lib/ca-review/submission-guards';
 
 export type NgoVerificationSubmission = {
@@ -28,6 +34,7 @@ export type NgoVerificationSubmission = {
   darpanId?: string;
   gstNumber?: string;
   applicabilityFlags?: NgoApplicabilityFlags;
+  members?: unknown;
   documents?: Record<string, string>;
   complianceDocuments?: Record<string, string>;
   complianceNumbers?: unknown;
@@ -180,6 +187,33 @@ export async function validateNgoChecklistSubmission(
     );
   }
 
+  const hasExplicitMembers = input.members !== undefined;
+  const hasStoredMembers = Array.isArray(existingEntered.members);
+  if (mode === 'initiate' || hasExplicitMembers || hasStoredMembers) {
+    const members = normalizeNgoMembers(hasExplicitMembers ? input.members : existingEntered.members);
+    const memberError = validateNgoMembers(entityType, members);
+    if (memberError) {
+      return NextResponse.json({ error: memberError }, { status: 400 });
+    }
+
+    for (const member of members) {
+      const panKey = ngoMemberDocumentKey(member.id, 'pan');
+      const aadhaarKey = ngoMemberDocumentKey(member.id, 'aadhaar');
+      if (!effectiveDocuments[panKey] || typeof effectiveDocuments[panKey] !== 'string' || !String(effectiveDocuments[panKey]).trim()) {
+        return NextResponse.json(
+          { error: `Missing required member document: ${getNgoMemberDocumentLabel(member.name, 'pan')}.` },
+          { status: 400 }
+        );
+      }
+      if (!effectiveDocuments[aadhaarKey] || typeof effectiveDocuments[aadhaarKey] !== 'string' || !String(effectiveDocuments[aadhaarKey]).trim()) {
+        return NextResponse.json(
+          { error: `Missing required member document: ${getNgoMemberDocumentLabel(member.name, 'aadhaar')}.` },
+          { status: 400 }
+        );
+      }
+    }
+  }
+
   return null;
 }
 
@@ -232,6 +266,9 @@ function prepareSubmission(existingProfileData: Record<string, unknown>, input: 
     fcraNumber
   );
 
+  const normalizedMembers =
+    input.members !== undefined ? normalizeNgoMembers(input.members) : [];
+
   const submittedAt = new Date().toISOString();
   const entered = {
     pan: typeof input.panNumber === 'string' ? input.panNumber.trim().toUpperCase() : '',
@@ -245,6 +282,7 @@ function prepareSubmission(existingProfileData: Record<string, unknown>, input: 
     ...(darpanId ? { darpan_id: darpanId } : {}),
     ...(gst ? { gst } : {}),
     ...(input.applicabilityFlags ? { applicability_flags: applicabilityFlags } : {}),
+    ...(normalizedMembers.length > 0 ? { members: normalizedMembers } : {}),
     twelve_a: merged.twelve_a_number,
     eighty_g: merged.eighty_g_number,
     csr1: merged.csr1_registration_number,

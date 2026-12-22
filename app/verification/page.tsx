@@ -20,9 +20,9 @@ import {
   buildInitiatePayload,
   createDocumentMap,
   dashboardPathFor,
-  documentLabels,
   getAllDisplayedDocKeys,
   getDetailsError,
+  getDocumentDisplayLabel,
   getDocumentSections,
   getRequiredDocs,
   getUserFormDefaults,
@@ -113,7 +113,7 @@ export default function VerificationPage() {
   const validateStepTwo = () => {
     const missing = requiredDocs.find((key) => !documentFiles[key] && !uploadedUrls[key]);
     if (missing) {
-      setError(`Please upload ${documentLabels[missing]}.`);
+      setError(`Please upload ${getDocumentDisplayLabel(missing, formData)}.`);
       return false;
     }
 

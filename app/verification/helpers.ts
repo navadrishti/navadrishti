@@ -11,15 +11,32 @@ import {
   resolveNgoKycRequirements,
   type NgoKycConditionKey,
 } from '@/lib/ngo-verification/checklist';
+import {
+  createEmptyNgoMember,
+  getNgoMemberDocumentLabel,
+  ngoMemberDocumentKey,
+  normalizeNgoMembers,
+  parseNgoMemberDocumentKey,
+  validateNgoMembers,
+} from '@/lib/ngo-verification/members';
 import { parseJsonObject } from '@/lib/utils';
 import type { DocumentKey, VerificationCategory, VerificationFormData } from './types';
 
-export const documentLabels: Record<DocumentKey, string> = {
+export const documentLabels: Record<string, string> = {
   ...NON_NGO_DOCUMENT_LABELS,
   ...NGO_UPLOAD_DOCUMENT_LABELS
 };
 
 const allDocumentKeys = Object.keys(documentLabels) as DocumentKey[];
+
+export function getDocumentDisplayLabel(key: string, formData?: VerificationFormData): string {
+  const parsed = parseNgoMemberDocumentKey(key);
+  if (parsed) {
+    const member = formData?.ngoMembers.find((entry) => entry.id === parsed.memberId);
+    return getNgoMemberDocumentLabel(member?.name || '', parsed.kind);
+  }
+  return documentLabels[key] || key;
+}
 
 export function createDefaultNgoApplicability(): Record<NgoKycConditionKey, boolean> {
   return NGO_KYC_CONDITION_KEYS.reduce(
@@ -54,16 +71,17 @@ export const initialFormData: VerificationFormData = {
   ngoCsr1RegistrationNumber: '',
   ngoCsr1ExpiryDate: '',
   ngoApplicability: createDefaultNgoApplicability(),
+  ngoMembers: [createEmptyNgoMember('member-1')],
   companyCinNumber: '',
   companyGstNumber: '',
   companyGstApplicable: false
 };
 
-export function createDocumentMap<T>(value: T): Record<DocumentKey, T> {
+export function createDocumentMap<T>(value: T): Record<string, T> {
   return allDocumentKeys.reduce((acc, key) => {
     acc[key] = value;
     return acc;
-  }, {} as Record<DocumentKey, T>);
+  }, {} as Record<string, T>);
 }
 
 export function resolveCategory(userType?: string): VerificationCategory {
@@ -104,6 +122,7 @@ export function getUserFormDefaults(user: User): Partial<VerificationFormData> {
     },
     createDefaultNgoApplicability()
   );
+  const savedMembers = normalizeNgoMembers(entered.members);
 
   return {
     entityName: user.name || '',
@@ -120,6 +139,12 @@ export function getUserFormDefaults(user: User): Partial<VerificationFormData> {
     ngoDarpanId: String(entered.darpan_id || profileData.darpan_id || ''),
     ngoGstNumber: category === 'ngo' ? gst : '',
     ngoApplicability,
+    ngoMembers:
+      category === 'ngo'
+        ? savedMembers.length > 0
+          ? savedMembers
+          : [createEmptyNgoMember('member-1')]
+        : [],
     companyCinNumber: String(entered.cin || ''),
     companyGstNumber: gst,
     companyGstApplicable: Boolean(gst),
@@ -142,12 +167,20 @@ export type VerificationDocumentSectionItem = {
   description?: string;
 };
 
+export type VerificationDocumentSectionGroup = {
+  id: string;
+  title: string;
+  subtitle?: string;
+  items: VerificationDocumentSectionItem[];
+};
+
 export type VerificationDocumentSection = {
   id: string;
   title: string;
   description?: string;
   required: boolean;
   items: VerificationDocumentSectionItem[];
+  groups?: VerificationDocumentSectionGroup[];
 };
 
 export function getEffectiveNgoApplicability(
@@ -231,6 +264,41 @@ export function getDocumentSections(formData: VerificationFormData): Verificatio
       description: 'Required for NGO verification',
       required: true,
       items: toSectionItems(resolved.mandatoryCommon),
+    });
+  }
+
+  const namedMembers = formData.ngoMembers.filter((member) => member.name.trim().length > 0);
+  if (namedMembers.length > 0) {
+    const memberGroups: VerificationDocumentSectionGroup[] = namedMembers.map((member) => {
+      const memberName = member.name.trim();
+      const panKey = ngoMemberDocumentKey(member.id, 'pan') as DocumentKey;
+      const aadhaarKey = ngoMemberDocumentKey(member.id, 'aadhaar') as DocumentKey;
+      return {
+        id: `ngo-member-group-${member.id}`,
+        title: memberName,
+        subtitle: member.designation.trim() || undefined,
+        items: [
+          {
+            key: panKey,
+            label: 'PAN Card',
+            description: `Upload PAN Card for ${memberName} (${member.pan || 'PAN'}).`,
+          },
+          {
+            key: aadhaarKey,
+            label: 'Aadhaar Card',
+            description: `Upload Aadhaar Card for ${memberName} (${member.aadhaar || 'Aadhaar'}).`,
+          },
+        ],
+      };
+    });
+
+    sections.push({
+      id: 'ngo-members-kyc',
+      title: 'Members KYC Documents',
+      description: 'Upload PAN Card and Aadhaar Card for each member added in Step 1.',
+      required: true,
+      items: memberGroups.flatMap((group) => group.items),
+      groups: memberGroups,
     });
   }
 
@@ -345,6 +413,14 @@ export function getDetailsError(formData: VerificationFormData, isEmailVerified:
     if (formData.ngoCsr1RegistrationNumber.trim() && !formData.ngoCsr1ExpiryDate.trim()) {
       return 'CSR-1 expiry date is required when the CSR-1 number is provided.';
     }
+
+    const memberError = validateNgoMembers(
+      formData.ngoRegistrationType,
+      normalizeNgoMembers(formData.ngoMembers)
+    );
+    if (memberError) {
+      return memberError;
+    }
     return null;
   }
 
@@ -399,7 +475,7 @@ export async function uploadVerificationDocument(
 export function buildInitiatePayload(
   userType: User['user_type'],
   formData: VerificationFormData,
-  uploaded: Record<DocumentKey, string>,
+  uploaded: Record<string, string>,
   documents: Record<string, string>,
   reverify: boolean
 ): Record<string, unknown> {
@@ -436,6 +512,7 @@ export function buildInitiatePayload(
       darpanId: applicabilityFlags.hasDarpan ? formData.ngoDarpanId.trim() : '',
       gstNumber: applicabilityFlags.hasGst ? formData.ngoGstNumber.trim().toUpperCase() : '',
       applicabilityFlags,
+      members: normalizeNgoMembers(formData.ngoMembers),
       fcraNumber,
       fcraExpiryDate: fcraNumber ? formData.ngoFcraExpiryDate : '',
       twelveAExpiryDate: twelveANumber ? formData.ngoTwelveAExpiryDate || undefined : undefined,

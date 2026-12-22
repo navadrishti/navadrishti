@@ -10,6 +10,7 @@ import {
 } from '@/lib/auth';
 import { applyCaBadgeToProfile } from '@/lib/platform-ca-auth';
 import { VERIFICATION_DOCUMENT_LABELS } from '@/lib/kyc/document-labels';
+import { normalizeNgoMembers } from '@/lib/ngo-verification/members';
 import { parseJsonObject } from '@/lib/utils';
 import type { Json } from '@/lib/database.types';
 
@@ -191,6 +192,9 @@ export async function approveReverification(
     ...parseJsonObject(prevEntered.applicability_flags),
     ...parseJsonObject(stagedEntered.applicability_flags),
   };
+  const stagedMembers = normalizeNgoMembers(stagedEntered.members);
+  const prevMembers = normalizeNgoMembers(prevEntered.members);
+  const effectiveMembers = stagedMembers.length > 0 ? stagedMembers : prevMembers;
 
   const pendingNumbers = parseJsonObject(typeBlock.reverification_compliance_numbers);
   const stagedDetails = typeBlock.reverification_details;
@@ -210,6 +214,9 @@ export async function approveReverification(
           ...nonEmptyStrings(typeBlock.reverification_entered_fields),
           ...(Object.keys(mergedApplicabilityFlags).length > 0
             ? { applicability_flags: mergedApplicabilityFlags as Json }
+            : {}),
+          ...(effectiveMembers.length > 0
+            ? { members: effectiveMembers as unknown as Json }
             : {}),
         },
         status: 'verified',
