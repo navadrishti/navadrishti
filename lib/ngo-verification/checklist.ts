@@ -1125,6 +1125,20 @@ export function getMissingRequiredNgoKycItems(
   );
 }
 
+export function getMissingRequiredNgoOperationalAuditItems(
+  entityType: NgoEntityType,
+  flags: NgoApplicabilityFlags,
+  documentsMap: Record<string, unknown>
+): NgoChecklistItemSpec[] {
+  const { applicable, conditionalTriggered } = resolveNgoOperationalAuditRequirements(
+    entityType,
+    flags
+  );
+  return [...applicable, ...conditionalTriggered].filter(
+    (item) => !findUploadedDocumentForItem(item, documentsMap, { acceptLegacyAliases: false })
+  );
+}
+
 function asObject(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)

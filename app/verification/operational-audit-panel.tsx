@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { uploadVerificationDocument } from '@/app/verification/helpers';
@@ -51,6 +51,7 @@ export function OperationalAuditPanel({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -97,6 +98,19 @@ export function OperationalAuditPanel({
     []
   );
 
+  const requiredItems = useMemo(
+    () => [...resolved.applicable, ...resolved.conditionalTriggered],
+    [resolved]
+  );
+
+  const missingRequiredItems = useMemo(
+    () =>
+      requiredItems.filter(
+        (item) => !(selectedFiles[item.key] instanceof File) && !uploadedUrls[item.key]?.trim()
+      ),
+    [requiredItems, selectedFiles, uploadedUrls]
+  );
+
   const handleFileChange = (key: string, fileList: FileList | null) => {
     setError(null);
     setSuccess(null);
@@ -106,13 +120,23 @@ export function OperationalAuditPanel({
   };
 
   const handleSave = async () => {
+    if (missingRequiredItems.length > 0) {
+      setSuccess(null);
+      setError(
+        `All required operational & audit documents must be uploaded before submitting. Missing (${missingRequiredItems.length}): ${missingRequiredItems.map((item) => item.label).join(', ')}.`
+      );
+      errorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+
     try {
       setSaving(true);
       setError(null);
       setSuccess(null);
 
+      const requiredKeys = new Set(requiredItems.map((item) => item.key));
       const pendingEntries = Object.entries(selectedFiles).filter(
-        ([, file]) => file instanceof File
+        ([key, file]) => requiredKeys.has(key) && file instanceof File
       ) as Array<[string, File]>;
 
       const nextUploaded = { ...uploadedUrls };
@@ -122,11 +146,6 @@ export function OperationalAuditPanel({
           key as DocumentKey,
           'ngo'
         );
-      }
-
-      if (Object.keys(nextUploaded).length === 0) {
-        setError('Please select at least one operational or audit document to upload.');
-        return;
       }
 
       const token = getClientSessionToken();
@@ -220,10 +239,12 @@ export function OperationalAuditPanel({
   return (
     <div className="space-y-6">
       {error ? (
-        <Alert variant="destructive">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+        <div ref={errorRef}>
+          <Alert variant="destructive">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        </div>
       ) : null}
 
       {success ? (
@@ -238,7 +259,7 @@ export function OperationalAuditPanel({
           <CardTitle>Upload Documents</CardTitle>
           <CardDescription>
             Standard operational, financial trail, programmatic, and compliance declaration records
-            for {entityType} NGOs.
+            for {entityType} NGOs. All items marked with * are required before submission.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -250,8 +271,8 @@ export function OperationalAuditPanel({
         <CardHeader>
           <CardTitle>Upload Additional Documents</CardTitle>
           <CardDescription>
-            Select Yes for any additional operational categories that apply to your organisation to
-            upload supporting records.
+            Select Yes for any additional operational categories that apply to your organisation.
+            All items under selected categories (*) are required before submission.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -308,7 +329,7 @@ export function OperationalAuditPanel({
 
                   {enabled && toggleItems.length > 0 ? (
                     <div className="space-y-3 border-t border-slate-100 pt-3">
-                      {toggleItems.map((item) => renderItemRow(item, false))}
+                      {toggleItems.map((item) => renderItemRow(item, true))}
                     </div>
                   ) : null}
                 </div>
@@ -320,7 +341,7 @@ export function OperationalAuditPanel({
 
       <div className="flex justify-end">
         <Button onClick={handleSave} disabled={saving}>
-          {saving ? 'Uploading & Saving...' : 'Save Operational & Audit Documents'}
+          {saving ? 'Submitting...' : 'Submit Verification'}
         </Button>
       </div>
     </div>

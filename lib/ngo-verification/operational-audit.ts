@@ -3,6 +3,7 @@ import { db, supabase } from '@/lib/db';
 import { untrustedDocumentResponse } from '@/lib/ca-review/document-urls';
 import {
   NGO_CHECKLIST_ITEMS,
+  getMissingRequiredNgoOperationalAuditItems,
   normalizeNgoEntityType,
   sanitizeNgoOperationalApplicabilityFlags,
 } from '@/lib/ngo-verification/checklist';
@@ -110,6 +111,11 @@ export async function saveOperationalAuditDocuments(
     const existingProfileData = parseJsonObject(userRow.profile_data);
     const existingVerificationDocs = parseJsonObject(existingProfileData.verification_documents);
     const existingNgoBlock = parseJsonObject(existingVerificationDocs.ngo);
+    const existingEntered = parseJsonObject(existingNgoBlock.entered_fields);
+    const entityType =
+      normalizeNgoEntityType(
+        existingEntered.registration_type || existingProfileData.registration_type
+      ) || 'Trust';
     const existingOperationalDocs = sanitizeOperationalDocuments(
       existingNgoBlock.operational_audit_documents
     ).documents;
@@ -118,13 +124,6 @@ export async function saveOperationalAuditDocuments(
       ...documents,
     };
 
-    if (Object.keys(mergedDocuments).length === 0) {
-      return NextResponse.json(
-        { error: 'Please upload at least one operational or audit document before saving.' },
-        { status: 400 }
-      );
-    }
-
     const existingFlags = sanitizeNgoOperationalApplicabilityFlags(
       existingNgoBlock.operational_audit_applicability_flags
     );
@@ -132,6 +131,20 @@ export async function saveOperationalAuditDocuments(
       ...existingFlags,
       ...sanitizeNgoOperationalApplicabilityFlags(input.applicabilityFlags),
     };
+
+    const missing = getMissingRequiredNgoOperationalAuditItems(
+      entityType,
+      nextFlags,
+      mergedDocuments
+    );
+    if (missing.length > 0) {
+      return NextResponse.json(
+        {
+          error: `All required operational & audit documents must be uploaded before submitting. Missing (${missing.length}): ${missing.map((item) => item.label).join(', ')}.`,
+        },
+        { status: 400 }
+      );
+    }
     const submittedAt = new Date().toISOString();
 
     await supabase
