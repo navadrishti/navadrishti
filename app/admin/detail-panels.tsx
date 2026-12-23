@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { AdminDetailItems, AdminDetailSection, formatAdminDetailValue } from '@/components/evidence-verification/portal-ui';
 import { formatStatusLabel } from '@/lib/format-date';
+import { VERIFICATION_DOCUMENT_LABELS } from '@/lib/kyc/document-labels';
 import { formatProjectExactAddress } from '@/lib/service-request-allocation';
 import { cn, parseJsonObject } from '@/lib/utils';
 import type {
@@ -207,26 +208,7 @@ export function UserFullDetails({ user }: { user: AdminUserItem }) {
   );
 }
 
-export const REVERIFICATION_DOCUMENT_LABELS: Record<string, string> = {
-  individualAadhaar: 'Aadhaar Card',
-  individualPanCard: 'PAN Card',
-  bankStatement: 'Bank Statement (Last 6 months)',
-  ngoRegistrationCertificate: 'Registration Certificate',
-  ngoPanCard: 'PAN Card of NGO',
-  ngoAddressProof: 'Address Proof',
-  ngoTrustOrMoaAoa: 'Trust Deed / MOA / AOA',
-  ngoFcraPhoto: 'FCRA Registration Document',
-  ngoTwelveACertificate: '12A Certificate',
-  ngoEightyGCertificate: '80G Certificate',
-  ngoCsr1Certificate: 'CSR-1 Certificate',
-  companyIncorporationCertificate: 'Certificate of Incorporation',
-  companyPanCard: 'PAN Card of Company',
-  companyGstCertificate: 'GST Certificate',
-  companyAddressProof: 'Company Address Proof',
-  twelve_a: '12A Certificate',
-  eighty_g: '80G Certificate',
-  csr1: 'CSR-1 Certificate',
-};
+export const REVERIFICATION_DOCUMENT_LABELS: Record<string, string> = VERIFICATION_DOCUMENT_LABELS;
 
 function ReverificationDocumentList({
   title,

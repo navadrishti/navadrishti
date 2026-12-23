@@ -20,8 +20,10 @@ import {
   buildInitiatePayload,
   createDocumentMap,
   dashboardPathFor,
-  documentLabels,
+  getAllDisplayedDocKeys,
   getDetailsError,
+  getDocumentDisplayLabel,
+  getDocumentSections,
   getRequiredDocs,
   getUserFormDefaults,
   initialFormData,
@@ -85,7 +87,9 @@ export default function VerificationPage() {
     smoothScrollToElement('verification-top', { offset: 96, delay: 40, duration: 500 });
   }, [success]);
 
+  const documentSections = useMemo(() => getDocumentSections(formData), [formData]);
   const requiredDocs = useMemo(() => getRequiredDocs(formData), [formData]);
+  const allDisplayedDocs = useMemo(() => getAllDisplayedDocKeys(formData), [formData]);
 
   const handleBack = () => {
     const dashboardPath = dashboardPathFor(user?.user_type);
@@ -109,7 +113,7 @@ export default function VerificationPage() {
   const validateStepTwo = () => {
     const missing = requiredDocs.find((key) => !documentFiles[key] && !uploadedUrls[key]);
     if (missing) {
-      setError(`Please upload ${documentLabels[missing]}.`);
+      setError(`Please upload ${getDocumentDisplayLabel(missing, formData)}.`);
       return false;
     }
 
@@ -161,7 +165,7 @@ export default function VerificationPage() {
       }
 
       const uploaded = { ...uploadedUrls };
-      for (const key of requiredDocs) {
+      for (const key of allDisplayedDocs) {
         const file = documentFiles[key];
         if (!file) continue;
         uploaded[key] = await uploadVerificationDocument(file, key, formData.category);
@@ -173,7 +177,7 @@ export default function VerificationPage() {
         throw new Error('Authentication required. Please log in again.');
       }
 
-      const submittedDocuments = requiredDocs.reduce<Record<string, string>>((acc, key) => {
+      const submittedDocuments = allDisplayedDocs.reduce<Record<string, string>>((acc, key) => {
         if (uploaded[key]) {
           acc[key] = uploaded[key];
         }
@@ -329,7 +333,13 @@ export default function VerificationPage() {
       </div>
 
       <div>
-        <h1 className="text-3xl font-bold">{reverifyMode ? 'Reverify documents' : 'Verification'}</h1>
+        <h1 className="text-3xl font-bold">
+          {reverifyMode
+            ? 'Reverify documents'
+            : formData.category === 'ngo'
+              ? 'Statutory & Financial Verification (KYC)'
+              : 'Verification'}
+        </h1>
         <p className="text-gray-600">
           {reverifyMode
             ? 'Upload updated documents for review. You will stay verified while your reverification is processed.'
@@ -381,7 +391,7 @@ export default function VerificationPage() {
 
       {currentStep === 2 && (
         <DocumentsStep
-          documentKeys={requiredDocs}
+          sections={documentSections}
           documentFiles={documentFiles}
           uploadedUrls={uploadedUrls}
           loading={loading}

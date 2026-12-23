@@ -7,7 +7,11 @@ function DocumentOcrFields({ doc }: { doc: CAReviewDocument }) {
   if (doc.ocr_fields.length === 0) {
     return (
       <p className="text-sm text-slate-500">
-        {doc.ocr_status === 'failed' ? 'Could not read this document.' : 'No fields found on this document.'}
+        {doc.ocr_status === 'failed'
+          ? 'Could not read this document.'
+          : doc.ocr_status === 'skipped'
+            ? 'OCR skipped for this document.'
+            : 'No fields found on this document.'}
       </p>
     )
   }

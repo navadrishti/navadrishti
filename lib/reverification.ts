@@ -9,6 +9,8 @@ import {
   buildNgoDocumentExpiries,
 } from '@/lib/auth';
 import { applyCaBadgeToProfile } from '@/lib/platform-ca-auth';
+import { VERIFICATION_DOCUMENT_LABELS } from '@/lib/kyc/document-labels';
+import { normalizeNgoMembers } from '@/lib/ngo-verification/members';
 import { parseJsonObject } from '@/lib/utils';
 import type { Json } from '@/lib/database.types';
 
@@ -27,26 +29,7 @@ const verificationDocKeyByUserType: Record<UserType, string> = {
   company: 'company',
 };
 
-export const reverificationDocumentLabels: Record<string, string> = {
-  individualAadhaar: 'Aadhaar Card',
-  individualPanCard: 'PAN Card',
-  bankStatement: 'Bank Statement (Last 6 months)',
-  ngoRegistrationCertificate: 'Registration Certificate',
-  ngoPanCard: 'PAN Card of NGO',
-  ngoAddressProof: 'Address Proof',
-  ngoTrustOrMoaAoa: 'Trust Deed / MOA / AOA',
-  ngoFcraPhoto: 'FCRA Registration Document',
-  ngoTwelveACertificate: '12A Certificate',
-  ngoEightyGCertificate: '80G Certificate',
-  ngoCsr1Certificate: 'CSR-1 Certificate',
-  companyIncorporationCertificate: 'Certificate of Incorporation',
-  companyPanCard: 'PAN Card of Company',
-  companyGstCertificate: 'GST Certificate',
-  companyAddressProof: 'Company Address Proof',
-  twelve_a: '12A Certificate',
-  eighty_g: '80G Certificate',
-  csr1: 'CSR-1 Certificate',
-};
+export const reverificationDocumentLabels: Record<string, string> = VERIFICATION_DOCUMENT_LABELS;
 
 function getVerificationTypeKey(userType: string): string | null {
   if (userType === 'individual' || userType === 'ngo' || userType === 'company') {
@@ -203,6 +186,16 @@ export async function approveReverification(
     delete complianceDocuments.pending_reverification;
   }
 
+  const prevEntered = parseJsonObject(typeBlock.entered_fields);
+  const stagedEntered = parseJsonObject(typeBlock.reverification_entered_fields);
+  const mergedApplicabilityFlags = {
+    ...parseJsonObject(prevEntered.applicability_flags),
+    ...parseJsonObject(stagedEntered.applicability_flags),
+  };
+  const stagedMembers = normalizeNgoMembers(stagedEntered.members);
+  const prevMembers = normalizeNgoMembers(prevEntered.members);
+  const effectiveMembers = stagedMembers.length > 0 ? stagedMembers : prevMembers;
+
   const pendingNumbers = parseJsonObject(typeBlock.reverification_compliance_numbers);
   const stagedDetails = typeBlock.reverification_details;
   let nextProfileData: Record<string, unknown> = {
@@ -217,8 +210,14 @@ export async function approveReverification(
           ...pendingDocuments,
         },
         entered_fields: {
-          ...parseJsonObject(typeBlock.entered_fields),
+          ...prevEntered,
           ...nonEmptyStrings(typeBlock.reverification_entered_fields),
+          ...(Object.keys(mergedApplicabilityFlags).length > 0
+            ? { applicability_flags: mergedApplicabilityFlags as Json }
+            : {}),
+          ...(effectiveMembers.length > 0
+            ? { members: effectiveMembers as unknown as Json }
+            : {}),
         },
         status: 'verified',
         reverification_status: 'approved',

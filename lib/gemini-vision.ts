@@ -162,6 +162,9 @@ const ALLOWED_LABELS = new Set(
     'GSTIN',
     'GST Number',
     'CIN',
+    'TAN Number',
+    'NGO Darpan ID',
+    'Section 8 Licence Number',
     'Registration Number',
     'FCRA Number',
     '12A Number',
@@ -296,6 +299,34 @@ const LABEL_ALIASES: Record<string, string> = {
   GSTNUMBER: 'GSTIN',
   CINNO: 'CIN',
   CINNUMBER: 'CIN',
+  TAN: 'TAN Number',
+  TANNO: 'TAN Number',
+  TANNUMBER: 'TAN Number',
+  TAXDEDUCTIONACCOUNTNUMBER: 'TAN Number',
+  TAXDEDUCTIONANDCOLLECTIONACCOUNTNUMBER: 'TAN Number',
+  DARPAN: 'NGO Darpan ID',
+  DARPANID: 'NGO Darpan ID',
+  DARPANNO: 'NGO Darpan ID',
+  DARPANNUMBER: 'NGO Darpan ID',
+  DARPANUNIQUEID: 'NGO Darpan ID',
+  NGODARPAN: 'NGO Darpan ID',
+  NGODARPANID: 'NGO Darpan ID',
+  NGODARPANNO: 'NGO Darpan ID',
+  NGODARPANNUMBER: 'NGO Darpan ID',
+  NGODARPANUNIQUEID: 'NGO Darpan ID',
+  NITIAAYOGDARPANID: 'NGO Darpan ID',
+  SECTION8LICENCE: 'Section 8 Licence Number',
+  SECTION8LICENSE: 'Section 8 Licence Number',
+  SECTION8LICENCENO: 'Section 8 Licence Number',
+  SECTION8LICENSENO: 'Section 8 Licence Number',
+  SECTION8LICENCENUMBER: 'Section 8 Licence Number',
+  SECTION8LICENSENUMBER: 'Section 8 Licence Number',
+  SEC8LICENCE: 'Section 8 Licence Number',
+  SEC8LICENSE: 'Section 8 Licence Number',
+  SEC8LICENCENO: 'Section 8 Licence Number',
+  SEC8LICENSENO: 'Section 8 Licence Number',
+  SEC8LICENCENUMBER: 'Section 8 Licence Number',
+  SEC8LICENSENUMBER: 'Section 8 Licence Number',
   REGNO: 'Registration Number',
   REGISTRATIONNO: 'Registration Number',
   REGISTRATIONNUMBER: 'Registration Number',
@@ -343,6 +374,9 @@ export function canonicalizeOcrLabel(label: unknown): string {
     GSTIN: 'GSTIN',
     GSTNUMBER: 'GST Number',
     CIN: 'CIN',
+    TANNUMBER: 'TAN Number',
+    NGODARPANID: 'NGO Darpan ID',
+    SECTION8LICENCENUMBER: 'Section 8 Licence Number',
     REGISTRATIONNUMBER: 'Registration Number',
     FCRANUMBER: 'FCRA Number',
     TWELVEANUMBER: '12A Number',
@@ -481,7 +515,7 @@ Do not use the file name or document type to invent values.
 Include a field only if every character of its value is clearly printed on this file.
 
 Allowed labels:
-Name, Full Name, Father's Name, Date of Birth, Date of Incorporation, Date of Registration, PAN Number, Aadhaar Number, GSTIN, GST Number, CIN, Registration Number, FCRA Number, 12A Number, 80G Number, CSR-1 Registration Number, Address, Registered Address, Registered Office, Permanent Address, Company Name, Legal Name, Organization Name, Account Holder Name, Account Number, Bank Name, IFSC, Account Type, Statement From, Statement To, Opening Balance, Closing Balance, Approval Date, Valid From, Valid Until, Valid Till, Valid Upto, Expiry Date, Date of Expiry, FCRA Expiry, 12A Expiry, 80G Expiry, CSR-1 Expiry.
+Name, Full Name, Father's Name, Date of Birth, Date of Incorporation, Date of Registration, PAN Number, Aadhaar Number, GSTIN, GST Number, CIN, TAN Number, NGO Darpan ID, Section 8 Licence Number, Registration Number, FCRA Number, 12A Number, 80G Number, CSR-1 Registration Number, Address, Registered Address, Registered Office, Permanent Address, Company Name, Legal Name, Organization Name, Account Holder Name, Account Number, Bank Name, IFSC, Account Type, Statement From, Statement To, Opening Balance, Closing Balance, Approval Date, Valid From, Valid Until, Valid Till, Valid Upto, Expiry Date, Date of Expiry, FCRA Expiry, 12A Expiry, 80G Expiry, CSR-1 Expiry.
 
 JSON:
 {"fields":[{"label":"","value":"","verbatim":""}]}

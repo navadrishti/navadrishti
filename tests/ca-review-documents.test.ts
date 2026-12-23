@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { extractDocuments } from '@/lib/ca-review/documents'
+import { canonicalizeOcrLabel } from '@/lib/gemini-vision'
 import { canCaDecide, isCaReviewLocked } from '@/components/ca-verification-review/helpers'
 import { applyNgoExpiryOverlay, ngoOcrExpiries } from '@/lib/ca-review/ngo-compliance'
 import { notifyUser } from '@/lib/ca-review/notifications'
@@ -205,6 +206,48 @@ describe('extractDocuments', () => {
       ['https://res.cloudinary.com/demo/raw/upload/pan-new.pdf', 'PAN Card of Company (updated)'],
     ])
   })
+
+  it('extracts NGO operational_audit_documents with track metadata separate from KYC docs', () => {
+    const docs = extractDocuments(
+      {
+        verification_documents: {
+          ngo: {
+            documents: {
+              ngoPanCard: 'https://res.cloudinary.com/demo/raw/upload/pan.pdf',
+            },
+            operational_audit_documents: {
+              ngoTrialBalanceLedgers: 'https://res.cloudinary.com/demo/raw/upload/trial-balance.pdf',
+              ngoGrantAgreements: 'https://evil.example/untrusted.pdf',
+            },
+          },
+        },
+        compliance_documents: {
+          csr1: 'https://res.cloudinary.com/demo/raw/upload/csr1.pdf',
+        },
+      },
+      'ngo',
+      'ngos-7'
+    )
+
+    expect(docs).toEqual([
+      expect.objectContaining({
+        id: 'ngos-7-ngoPanCard',
+        key: 'ngoPanCard',
+        track: 'kyc',
+      }),
+      expect.objectContaining({
+        id: 'ngos-7-compliance-csr1',
+        key: 'csr1',
+        track: 'kyc',
+      }),
+      expect.objectContaining({
+        id: 'ngos-7-operational-ngoTrialBalanceLedgers',
+        key: 'ngoTrialBalanceLedgers',
+        label: 'Trial Balance, Ledgers & Cash Book',
+        track: 'operational_audit',
+      }),
+    ])
+  })
 })
 
 describe('canCaDecide', () => {
@@ -334,13 +377,14 @@ describe('applyNgoExpiryOverlay', () => {
     })
   })
 
-  it('offers only present, unexpired certificates as compliance tags', () => {
+  it('offers only present, unexpired certificates and the matching registration type as compliance tags', () => {
     const next = applyNgoExpiryOverlay(
       queueItem({
         twelve_a: 'AAATH1234FE20214',
         twelve_a_expiry: '2099-12-31',
         eighty_g: 'AAATH1234FF20214',
         eighty_g_expiry: '2001-01-01',
+        registration_type: 'Society',
       }),
       [doc('ngoCsr1Certificate')]
     )
@@ -350,9 +394,28 @@ describe('applyNgoExpiryOverlay', () => {
       ['eighty_g', true, true, false],
       ['csr1', true, false, true],
       ['fcra', false, false, false],
+      ['trust', false, false, false],
+      ['society', true, false, true],
+      ['section_8', false, false, false],
     ])
     expect(options[3].reason).toBe('No number or certificate on file')
     expect(options[2].reason).toBe('Certificate on file. No expiry date found.')
+    expect(options[4].reason).toBe('Selected NGO registration type Society does not match.')
+    expect(options[5].reason).toBe('Selected NGO registration type: Society. Verify and tick to allot.')
+    expect(options[6].reason).toBe('Selected NGO registration type Society does not match.')
+  })
+
+  it.each([
+    ['Trust', 'trust', ['society', 'section_8']],
+    ['Society', 'society', ['trust', 'section_8']],
+    ['Section 8', 'section_8', ['trust', 'society']],
+  ] as const)('keeps only %s active among registration type tags', (registrationType, activeKey, blockedKeys) => {
+    const next = applyNgoExpiryOverlay(queueItem({ registration_type: registrationType }), [])
+    const options = next.compliance_tag_options as Array<Record<string, unknown>>
+    expect(options.find((option) => option.key === activeKey)?.eligible).toBe(true)
+    for (const blockedKey of blockedKeys) {
+      expect(options.find((option) => option.key === blockedKey)?.eligible).toBe(false)
+    }
   })
 })
 
@@ -375,5 +438,67 @@ describe('notifyUser', () => {
     await expect(notifyUser(7, 'T', 'M')).resolves.toBeUndefined()
     expect(spy).toHaveBeenCalled()
     spy.mockRestore()
+  })
+})
+
+describe('canonicalizeOcrLabel', () => {
+  it('normalizes NGO Task 1.2 TAN, Darpan, and Section 8 Licence label variants', () => {
+    expect(canonicalizeOcrLabel('TAN')).toBe('TAN Number')
+    expect(canonicalizeOcrLabel('Tax Deduction Account Number')).toBe('TAN Number')
+    expect(canonicalizeOcrLabel('Darpan Unique ID')).toBe('NGO Darpan ID')
+    expect(canonicalizeOcrLabel('NITI Aayog Darpan ID')).toBe('NGO Darpan ID')
+    expect(canonicalizeOcrLabel('Sec 8 License No')).toBe('Section 8 Licence Number')
+    expect(canonicalizeOcrLabel('Section 8 Licence Number')).toBe('Section 8 Licence Number')
+  })
+
+  it('extracts NGO member PAN and Aadhaar documents with member metadata and name-based labels', () => {
+    const docs = extractDocuments(
+      {
+        verification_documents: {
+          ngo: {
+            entered_fields: {
+              members: [
+                {
+                  id: 'member-1',
+                  name: 'Ramesh Kumar',
+                  designation: 'Managing Trustee',
+                  pan: 'ABCDE1234F',
+                  aadhaar: '123456789012',
+                },
+              ],
+            },
+            documents: {
+              ngoPanCard: 'https://res.cloudinary.com/demo/raw/upload/ngo-pan.pdf',
+              'ngoMember_member-1_pan': 'https://res.cloudinary.com/demo/raw/upload/m1-pan.pdf',
+              'ngoMember_member-1_aadhaar': 'https://res.cloudinary.com/demo/raw/upload/m1-aadhaar.pdf',
+            },
+          },
+        },
+      },
+      'ngo',
+      'ngos-9'
+    )
+
+    expect(docs).toEqual([
+      expect.objectContaining({ key: 'ngoPanCard', track: 'kyc' }),
+      expect.objectContaining({
+        key: 'ngoMember_member-1_pan',
+        track: 'kyc',
+        label: 'Ramesh Kumar — PAN Card',
+        member_id: 'member-1',
+        member_name: 'Ramesh Kumar',
+        member_designation: 'Managing Trustee',
+        member_doc_type: 'pan',
+      }),
+      expect.objectContaining({
+        key: 'ngoMember_member-1_aadhaar',
+        track: 'kyc',
+        label: 'Ramesh Kumar — Aadhaar Card',
+        member_id: 'member-1',
+        member_name: 'Ramesh Kumar',
+        member_designation: 'Managing Trustee',
+        member_doc_type: 'aadhaar',
+      }),
+    ])
   })
 })

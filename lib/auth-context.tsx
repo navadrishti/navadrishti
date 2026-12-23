@@ -644,6 +644,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
   );
 }
 
+export function useOptionalAuth() {
+  return useContext(AuthContext) ?? null;
+}
+
 export function useAuth() {
   const context = useContext(AuthContext);
   

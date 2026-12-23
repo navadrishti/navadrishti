@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listCAQueue, mapQueueItem } from '@/lib/ca-review/queue'
 import type { VerificationQueueRow } from '@/lib/ca-review/queue-config'
-import { getCAReview } from '@/lib/ca-review/review'
+import { getCAReview, getOcrDocumentPriority } from '@/lib/ca-review/review'
 import { createSupabaseFake, type FakeResult } from './support/supabase-fake'
 
 const mocks = vi.hoisted(() => ({ from: vi.fn(), extract: vi.fn() }))
@@ -191,7 +191,17 @@ describe('mapQueueItem', () => {
       reverification_pending: true,
       allotted_compliance_tags: ['twelve_a', 'csr1'],
     })
-    expect(item.compliance_tag_options).toHaveLength(4)
+    expect(item.compliance_tag_options).toHaveLength(7)
+    const options = item.compliance_tag_options as Array<{ key: string; eligible: boolean }>
+    expect(
+      options
+        .filter((option) => ['trust', 'society', 'section_8'].includes(option.key))
+        .map((option) => [option.key, option.eligible])
+    ).toEqual([
+      ['trust', true],
+      ['society', false],
+      ['section_8', false],
+    ])
   })
 
   it('hides allotted tags until the NGO is verified', () => {
@@ -200,6 +210,150 @@ describe('mapQueueItem', () => {
       row({ verification_status: 'pending' }, { verification_status: 'pending' }, { ca_compliance_tags: ['csr1'] })
     )
     expect(item.allotted_compliance_tags).toEqual([])
+  })
+
+  it('uses staged reverification registration_type for compliance tag options', () => {
+    const item = mapQueueItem(
+      'ngos',
+      row(
+        { ngo_name: 'Seva Society', registration_type: 'Trust' },
+        { verification_status: 'verified' },
+        {
+          reverification_pending: true,
+          verification_documents: {
+            ngo: {
+              reverification_documents: { ngoRegistrationCertificate: panUrl },
+              reverification_details: { registration_type: 'Society' },
+            },
+          },
+        }
+      )
+    )
+    const options = item.compliance_tag_options as Array<{ key: string; eligible: boolean }>
+    expect(item.registration_type).toBe('Society')
+    expect(options.find((o) => o.key === 'society')?.eligible).toBe(true)
+    expect(options.find((o) => o.key === 'trust')?.eligible).toBe(false)
+    expect(options.find((o) => o.key === 'section_8')?.eligible).toBe(false)
+  })
+
+  it('maps Task 1.2 NGO entity fields, registered address, and applicability flags', () => {
+    const item = mapQueueItem(
+      'ngos',
+      row(
+        { ngo_name: 'Asha Section 8 Foundation', registration_number: 'INC-101', registration_type: 'Section 8' },
+        { verification_status: 'pending', city: 'Pune', state_province: 'Maharashtra', pincode: '411001' },
+        {
+          registration_date: '2021-06-15',
+          ngo_headquarters: { address_line: '12 MG Road', city: 'Pune', state: 'Maharashtra', pincode: '411001', country: 'India' },
+          verification_documents: {
+            ngo: {
+              entered_fields: {
+                cin: 'U85100MH2021NPL123456',
+                section8_licence: 'S8-LIC-99',
+                tan: 'PUNE12345A',
+                darpan_id: 'MH/2021/0001234',
+                gst: '27AAAPL1234C1Z5',
+                applicability_flags: { hasTan: true, hasDarpan: true, hasGst: true, hasCharityFilings: true },
+              },
+              operational_audit_applicability_flags: { hasGrants: true, hasVendorAgreements: false },
+            },
+          },
+        }
+      )
+    )
+
+    expect(item).toMatchObject({
+      registration_type: 'Section 8',
+      cin: 'U85100MH2021NPL123456',
+      section8_licence: 'S8-LIC-99',
+      tan: 'PUNE12345A',
+      darpan_id: 'MH/2021/0001234',
+      gst: '27AAAPL1234C1Z5',
+      registration_date: '2021-06-15',
+      registered_address: '12 MG Road, Pune, Maharashtra, 411001, India',
+      operational_audit_applicability_flags: { hasGrants: true, hasVendorAgreements: false },
+    })
+    expect(item.applicability_flags).toMatchObject({
+      hasTan: true,
+      hasDarpan: true,
+      hasGst: true,
+      hasCharityFilings: false,
+    })
+  })
+
+  it('merges staged reverification entity fields and strips them when unverified', () => {
+    const reverifyingItem = mapQueueItem(
+      'ngos',
+      row(
+        { ngo_name: 'Seva Trust', registration_type: 'Trust' },
+        { verification_status: 'verified' },
+        {
+          reverification_pending: true,
+          registered_address: '45 Civil Lines, Jaipur',
+          registration_date: '2019-03-10',
+          verification_documents: {
+            ngo: {
+              entered_fields: {
+                tan: 'JPR11111A',
+                applicability_flags: { hasTan: true, hasGst: false },
+              },
+              reverification_entered_fields: {
+                gst: '08AAAPL1234C1Z9',
+                applicability_flags: { hasGst: true },
+              },
+            },
+          },
+        }
+      )
+    )
+
+    expect(reverifyingItem).toMatchObject({
+      tan: 'JPR11111A',
+      gst: '08AAAPL1234C1Z9',
+      registered_address: '45 Civil Lines, Jaipur',
+      registration_date: '2019-03-10',
+    })
+    expect(reverifyingItem.applicability_flags).toMatchObject({
+      hasTan: true,
+      hasGst: true,
+    })
+
+    const unverifiedItem = mapQueueItem(
+      'ngos',
+      row(
+        { ngo_name: 'Seva Trust', registration_type: 'Section 8', verification_status: 'unverified' },
+        { verification_status: 'unverified' },
+        {
+          registration_date: '2019-03-10',
+          registered_address: '45 Civil Lines, Jaipur',
+          verification_documents: {
+            ngo: {
+              entered_fields: {
+                cin: 'U85100MH2021NPL123456',
+                section8_licence: 'S8-LIC-99',
+                tan: 'JPR11111A',
+                darpan_id: 'RJ/2021/1',
+                gst: '08AAAPL1234C1Z9',
+                applicability_flags: { hasTan: true },
+              },
+              operational_audit_applicability_flags: { hasGrants: true },
+            },
+          },
+        }
+      )
+    )
+
+    expect(unverifiedItem).toMatchObject({
+      cin: '',
+      section8_licence: '',
+      tan: '',
+      darpan_id: '',
+      gst: '',
+      registration_date: '',
+      registered_address: '',
+      applicability_flags: {},
+      operational_audit_applicability_flags: {},
+    })
   })
 })
 
@@ -436,5 +590,242 @@ describe('getCAReview', () => {
     const [update] = fake.writes('users')
     const block = ((update.payload as { profile_data: Profile }).profile_data.verification_documents as Record<string, Profile>).ngo
     expect(block.ocr_expiries).toEqual({ twelve_a: '2099-12-31' })
+  })
+
+  it('prioritizes core registration, tax, and compliance docs over secondary or operational docs within MAX_OCR_DOCS', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'key')
+    mocks.extract.mockResolvedValue([{ label: 'Registration Number', value: 'REG-1' }])
+
+    const docUrl = (name: string) => `https://res.cloudinary.com/demo/raw/upload/${name}.pdf`
+    const ngoDocuments = {
+      ngoTrialBalanceLedgers: docUrl('trial-balance'),
+      ngoMeetingMinutesResolutions: docUrl('minutes'),
+      ngoAuditedFinancialStatements: docUrl('audited'),
+      ngoTrusteesKyc: docUrl('trustees-kyc'),
+      ngoBankSignatoryResolutions: docUrl('signatories'),
+      ngoAddressProof: docUrl('address-proof'),
+      ngoTanDocument: docUrl('tan'),
+      ngoCsr1Certificate: docUrl('csr1'),
+      ngoTwelveACertificate: docUrl('12a'),
+      ngoTrustDeed: docUrl('trust-deed'),
+      ngoPanCard: docUrl('pan'),
+      ngoTrustRegistrationCertificate: docUrl('trust-reg'),
+    }
+
+    expect(getOcrDocumentPriority({ key: 'ngoTrustRegistrationCertificate' })).toBeLessThan(
+      getOcrDocumentPriority({ key: 'ngoTrustDeed' })
+    )
+    expect(getOcrDocumentPriority({ key: 'ngoTwelveACertificate' })).toBeLessThan(
+      getOcrDocumentPriority({ key: 'ngoAddressProof' })
+    )
+    expect(getOcrDocumentPriority({ key: 'ngoAddressProof' })).toBeLessThan(
+      getOcrDocumentPriority({ key: 'ngoMeetingMinutesResolutions' })
+    )
+    expect(getOcrDocumentPriority({ key: 'ngoMeetingMinutesResolutions' })).toBeLessThan(
+      getOcrDocumentPriority({ key: 'ngoTrialBalanceLedgers' })
+    )
+
+    const profile = withDocs('ngo', ngoDocuments)
+    useDb({
+      'ngo_verifications.select': [{ data: row({ ngo_name: 'Seva Trust', registration_type: 'Trust' }, {}, profile) }],
+      'users.select': [{ data: { profile_data: profile } }],
+    })
+
+    const review = await getCAReview('ngos', 4)
+
+    expect(mocks.extract).toHaveBeenCalledTimes(7)
+    const extractedUrls = mocks.extract.mock.calls.map((call) => call[0].fileUrl)
+    expect(extractedUrls).toEqual([
+      docUrl('pan'),
+      docUrl('trust-reg'),
+      docUrl('trust-deed'),
+      docUrl('csr1'),
+      docUrl('12a'),
+      docUrl('address-proof'),
+      docUrl('tan'),
+    ])
+    expect(extractedUrls).not.toContain(docUrl('trial-balance'))
+    expect(extractedUrls).not.toContain(docUrl('minutes'))
+    expect(extractedUrls).not.toContain(docUrl('trustees-kyc'))
+    expect(review.documents.map((doc) => doc.key)).toEqual(Object.keys(ngoDocuments))
+    expect(review.documents.find((doc) => doc.key === 'ngoTrustRegistrationCertificate')?.ocr_status).toBe('completed')
+    expect(review.documents.find((doc) => doc.key === 'ngoTrialBalanceLedgers')?.ocr_status).toBe('skipped')
+    expect(review.ocr_error).toBe('Only the first 7 documents were read automatically. Open the rest and compare manually.')
+  })
+
+  it('does not count cached documents against the 7-document OCR call budget', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'key')
+    mocks.extract.mockResolvedValue([{ label: 'PAN Number', value: 'ABCDE1234F' }])
+
+    const docUrl = (name: string) => `https://res.cloudinary.com/demo/raw/upload/${name}.pdf`
+    const ngoDocuments = {
+      ngoTrustRegistrationCertificate: docUrl('trust-reg'),
+      ngoPanCard: docUrl('pan'),
+      ngoTrustDeed: docUrl('trust-deed'),
+      ngoTwelveACertificate: docUrl('12a'),
+      ngoEightyGCertificate: docUrl('80g'),
+      ngoCsr1Certificate: docUrl('csr1'),
+      ngoFcraPhoto: docUrl('fcra'),
+      ngoTanDocument: docUrl('tan'),
+      ngoDarpanIdProof: docUrl('darpan'),
+    }
+    const ocr_cache = {
+      [cacheKey(docUrl('trust-reg'))]: { fields: [{ label: 'Registration Number', value: 'REG-1' }] },
+      [cacheKey(docUrl('pan'))]: { fields: [{ label: 'PAN Number', value: 'ABCDE1234F' }] },
+    }
+    const profile = withDocs('ngo', ngoDocuments, { ocr_cache })
+    useDb({
+      'ngo_verifications.select': [{ data: row({ ngo_name: 'Seva Trust' }, {}, profile) }],
+      'users.select': [{ data: { profile_data: profile } }],
+    })
+
+    const review = await getCAReview('ngos', 4)
+    expect(mocks.extract).toHaveBeenCalledTimes(7)
+    expect(review.documents.every((doc) => doc.ocr_status === 'completed')).toBe(true)
+    expect(review.ocr_error).toBe('')
+    expect(review.checklist_review).toBeDefined()
+  })
+
+  it('attaches checklist_review evaluation for NGO reviews with advisory flags and operational audit track', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'key')
+    const docUrl = (name: string) => `https://res.cloudinary.com/demo/raw/upload/${name}.pdf`
+    mocks.extract.mockResolvedValue([{ label: 'PAN Number', value: 'ABCDE1234F' }])
+
+    const profile = withDocs(
+      'ngo',
+      {
+        ngoSocietyRegistrationCertificate: docUrl('society-reg'),
+        ngoPanCard: docUrl('pan'),
+      },
+      {
+        entered_fields: {
+          pan: 'ABCDE1234F',
+          registration_number: 'SOC-1',
+          registration_type: 'Society',
+          applicability_flags: { hasTan: false, has12AB: false },
+        },
+        operational_audit_documents: {
+          ngoTrialBalanceLedgers: docUrl('trial-balance'),
+        },
+        operational_audit_status: 'submitted',
+        operational_audit_applicability_flags: { hasGrants: true },
+      }
+    )
+
+    useDb({
+      'ngo_verifications.select': [
+        { data: row({ ngo_name: 'Nav Society', registration_type: 'Society' }, {}, profile) },
+      ],
+      'users.select': [{ data: { profile_data: profile } }],
+    })
+
+    const review = await getCAReview('ngos', 4)
+    const checklistReview = review.checklist_review as {
+      entityType: string
+      kycItems: Array<{ key: string; status: string }>
+      operationalAuditItems: Array<{ key: string; status: string }>
+      flags: Array<{ code: string; itemKey?: string }>
+    }
+
+    expect(checklistReview.entityType).toBe('Society')
+    expect(checklistReview.kycItems.find((entry) => entry.key === 'ngoPanCard')?.status).toBe('pending')
+    expect(checklistReview.kycItems.find((entry) => entry.key === 'ngoTanDocument')?.status).toBe('not_applicable')
+    expect(checklistReview.operationalAuditItems.find((entry) => entry.key === 'ngoTrialBalanceLedgers')?.status).toBe('pending')
+    expect(checklistReview.operationalAuditItems.find((entry) => entry.key === 'ngoGrantAgreements')?.status).toBe('missing')
+    expect(checklistReview.flags.some((flag) => flag.code === 'missing_required' && flag.itemKey === 'ngoMoa')).toBe(true)
+    expect(checklistReview.flags.some((flag) => flag.code === 'missing_required' && flag.itemKey === 'ngoTanDocument')).toBe(false)
+  })
+
+  it('does not attach NGO checklist_review for individual or company CA reviews', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '')
+    useDb({
+      'individual_verifications.select': [{ data: row({}, {}, individualProfile) }],
+    })
+    const individualReview = await getCAReview('individuals', 4)
+    expect(individualReview).not.toHaveProperty('checklist_review')
+
+    useDb({
+      'company_verifications.select': [
+        { data: row({ company_name: 'Acme Pvt Ltd' }, {}, withDocs('company', { companyPanCard: panUrl })) },
+      ],
+    })
+    const companyReview = await getCAReview('companies', 4)
+    expect(companyReview).not.toHaveProperty('checklist_review')
+  })
+
+  it('maps NGO members and runs OCR on all member PAN/Aadhaar documents beyond MAX_OCR_DOCS = 7', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'key')
+    const docUrl = (name: string) => `https://res.cloudinary.com/demo/raw/upload/${name}.pdf`
+    const societyMembers = Array.from({ length: 7 }, (_, idx) => ({
+      id: `member-${idx + 1}`,
+      name: `Society Member ${idx + 1}`,
+      designation: 'Member',
+      pan: `ABCDE123${idx}F`,
+      aadhaar: `12345678901${idx}`,
+    }))
+    const memberDocs = Object.fromEntries(
+      societyMembers.flatMap((member) => [
+        [`ngoMember_${member.id}_pan`, docUrl(`${member.id}-pan`)],
+        [`ngoMember_${member.id}_aadhaar`, docUrl(`${member.id}-aadhaar`)],
+      ])
+    )
+    const allDocs = {
+      ngoSocietyRegistrationCertificate: docUrl('soc-reg'),
+      ngoMoa: docUrl('moa'),
+      ngoSocietyRulesByelaws: docUrl('rules'),
+      ngoSocietyGoverningBodyKyc: docUrl('gov-kyc'),
+      ngoPanCard: docUrl('ngo-pan'),
+      ngoAddressProof: docUrl('ngo-addr'),
+      ngoAuditedFinancialStatements: docUrl('audit'),
+      bankStatement: docUrl('bank'),
+      ...memberDocs,
+    }
+
+    mocks.extract.mockImplementation(async ({ fileUrl }: { fileUrl: string }) => {
+      const m = fileUrl.match(/member-(\d+)-(pan|aadhaar)/)
+      if (m) {
+        const idx = Number(m[1]) - 1
+        return m[2] === 'pan'
+          ? [{ label: 'Name', value: `Society Member ${idx + 1}` }, { label: 'PAN Number', value: `ABCDE123${idx}F` }]
+          : [{ label: 'Full Name', value: `Society Member ${idx + 1}` }, { label: 'Aadhaar Number', value: `12345678901${idx}` }]
+      }
+      return [{ label: 'Organization Name', value: 'Nav Society' }]
+    })
+
+    const profile = withDocs('ngo', allDocs, {
+      entered_fields: {
+        registration_type: 'Society',
+        registration_number: 'SOC-10',
+        pan: 'AAATS1234F',
+        members: societyMembers,
+      },
+    })
+
+    useDb({
+      'ngo_verifications.select': [
+        { data: row({ ngo_name: 'Nav Society', registration_type: 'Society' }, {}, profile) },
+      ],
+      'users.select': [{ data: { profile_data: profile } }],
+    })
+
+    const review = await getCAReview('ngos', 4)
+
+    expect((review as { members?: unknown[] }).members).toHaveLength(7)
+    // 7 non-member docs capped at MAX_OCR_DOCS + all 14 member PAN/Aadhaar docs = 21 calls
+    expect(mocks.extract).toHaveBeenCalledTimes(21)
+    for (const member of societyMembers) {
+      expect(
+        review.documents.find((doc) => doc.key === `ngoMember_${member.id}_pan`)?.ocr_status
+      ).toBe('completed')
+      expect(
+        review.documents.find((doc) => doc.key === `ngoMember_${member.id}_aadhaar`)?.ocr_status
+      ).toBe('completed')
+      expect(
+        review.field_comparisons?.find((entry) => entry.field === `${member.name} — PAN Number`)?.status
+      ).toBe('match')
+      expect(
+        review.field_comparisons?.find((entry) => entry.field === `${member.name} — Aadhaar Number`)?.status
+      ).toBe('match')
+    }
   })
 })

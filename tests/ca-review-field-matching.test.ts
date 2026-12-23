@@ -274,4 +274,280 @@ describe('buildCrossDocumentComparisons', () => {
     expect(byField(rows, 'GSTIN').status).toBe('match')
     expect(byField(rows, 'CIN')).toMatchObject({ status: 'mismatch', deviations: ['Form input'] })
   })
+
+  it('compares Trust registration number, date, address, and legal name without flagging trustee KYC names', () => {
+    const rows = buildCrossDocumentComparisons(
+      'ngos',
+      [
+        doc('ngoTrustRegistrationCertificate', 'Trust Registration Certificate', {
+          'Organization Name': 'Seva Public Trust',
+          'Registration Number': 'TR/2020/45',
+          'Date of Registration': '15/06/2020',
+        }),
+        doc('ngoTrustDeed', 'Trust Deed & Amendments', {
+          'Legal Name': 'SEVA PUBLIC TRUST',
+          'Registration Number': 'TR-2020-45',
+        }),
+        doc('ngoAddressProof', 'Registered Office Proof', {
+          'Registered Address': '12 MG Road, Pune, Maharashtra',
+        }),
+        doc('ngoTrusteesKyc', 'Current Trustees & KYC', {
+          Name: 'Ramesh Kulkarni',
+        }),
+        doc('bankStatement', 'Bank Statement (Last 6 months)', {
+          'Account Holder Name': 'Seva Public Trust',
+        }),
+      ],
+      {
+        ngo_name: 'Seva Public Trust',
+        registration_type: 'Trust',
+        registration_number: 'TR/2020/45',
+        registration_date: '2020-06-15',
+        registered_address: '12 MG Road Pune Maharashtra',
+        applicability_flags: {
+          hasTan: false,
+          has12AB: false,
+          has80G: false,
+          hasCsrFunding: false,
+          hasForeignContribution: false,
+        },
+      }
+    )
+
+    expect(byField(rows, 'Name')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Registration Number')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Date of Registration')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Address')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Entity Type')).toMatchObject({ status: 'match', deviations: [] })
+    expect(rows.find((entry) => entry.field === 'CIN')).toBeUndefined()
+    expect(rows.find((entry) => entry.field === 'Section 8 Licence Number')).toBeUndefined()
+    expect(rows.find((entry) => entry.field === 'FCRA Number')).toBeUndefined()
+  })
+
+  it('compares Section 8 CIN, Section 8 Licence, MCA address, and conditional TAN/Darpan/GSTIN', () => {
+    const rows = buildCrossDocumentComparisons(
+      'ngos',
+      [
+        doc('ngoSection8IncorporationCertificate', 'Certificate of Incorporation', {
+          'Legal Name': 'Asha Social Foundation',
+          CIN: 'U85100MH2021NPL123456',
+          'Registration Number': '123456',
+          'Date of Incorporation': '2021-04-10',
+        }),
+        doc('ngoSection8McaMasterData', 'MCA Master Data', {
+          CIN: 'U85100MH2021NPL123456',
+          'Registered Office': '44 Anna Salai, Chennai',
+        }),
+        doc('ngoSection8Licence', 'Section 8 Licence', {
+          'Section 8 Licence Number': 'LIC-8899',
+        }),
+        doc('ngoTanDocument', 'TAN Document', { 'TAN Number': 'CHEM12345A' }),
+        doc('ngoDarpanIdProof', 'NGO Darpan ID Proof', { 'NGO Darpan ID': 'TN/2021/0009988' }),
+        doc('ngoGstRegistrationReturns', 'GST Registration & Returns', { GSTIN: '33AAAPL1234C1Z9' }),
+      ],
+      {
+        ngo_name: 'Asha Social Foundation',
+        registration_type: 'Section 8',
+        registration_number: '123456',
+        registration_date: '10/04/2021',
+        registered_address: '44 Anna Salai Chennai',
+        cin: 'U85100MH2021NPL123456',
+        section8_licence: 'LIC-8899',
+        tan: 'CHEM12345A',
+        darpan_id: 'TN/2021/0009988',
+        gst: '33AAAPL1234C1Z8',
+        applicability_flags: {
+          hasTan: true,
+          hasDarpan: true,
+          hasGst: true,
+        },
+      }
+    )
+
+    expect(byField(rows, 'CIN')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Section 8 Licence Number')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Address')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Date of Registration')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'TAN Number')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'NGO Darpan ID')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'GSTIN')).toMatchObject({ status: 'mismatch', deviations: ['Form input'] })
+    expect(byField(rows, 'Entity Type')).toMatchObject({ status: 'match', deviations: [] })
+  })
+
+  it('flags Entity Type mismatch when uploaded entity-specific documents belong to another NGO type', () => {
+    const rows = buildCrossDocumentComparisons(
+      'ngos',
+      [
+        doc('ngoSection8IncorporationCertificate', 'Certificate of Incorporation'),
+        doc('ngoTrustDeed', 'Trust Deed & Amendments'),
+      ],
+      { registration_type: 'Section 8' }
+    )
+
+    expect(byField(rows, 'Entity Type')).toMatchObject({
+      status: 'mismatch',
+      match: false,
+      deviations: ['Trust Deed & Amendments'],
+    })
+  })
+
+  it('compares Society registration, MOA, rules, PAN, and bank details while excluding member KYC names and Section 8 fields', () => {
+    const rows = buildCrossDocumentComparisons(
+      'ngos',
+      [
+        doc('ngoSocietyRegistrationCertificate', 'Society Registration Certificate', {
+          'Organization Name': 'Jan Kalyan Society',
+          'Registration Number': 'SOC/DEL/2018/91',
+          'Date of Registration': '2018-08-20',
+          'Registered Address': '88 Connaught Place, New Delhi',
+        }),
+        doc('ngoMoa', 'Memorandum of Association (MOA)', {
+          'Legal Name': 'Jan Kalyan Society',
+          'Registration Number': 'SOC-DEL-2018-91',
+        }),
+        doc('ngoSocietyRulesByelaws', 'Rules & Regulations / Bye-laws', {
+          'Organization Name': 'Jan Kalyan Society',
+        }),
+        doc('ngoSocietyMembersKyc', 'Current Governing Body / Members List & KYC', {
+          Name: 'Ananya Verma',
+        }),
+        doc('ngoPanCard', 'PAN Card of NGO', {
+          'Organization Name': 'JAN KALYAN SOCIETY',
+          'PAN Number': 'AAAAJ1234K',
+        }),
+        doc('bankStatement', 'Bank Statement (Last 6 months)', {
+          'Account Holder Name': 'Jan Kalyan Society',
+        }),
+      ],
+      {
+        ngo_name: 'Jan Kalyan Society',
+        registration_type: 'Society',
+        registration_number: 'SOC/DEL/2018/91',
+        registration_date: '20/08/2018',
+        registered_address: '88 Connaught Place New Delhi',
+        pan: 'AAAAJ1234K',
+        applicability_flags: {
+          hasTan: false,
+          hasDarpan: false,
+          hasGst: false,
+          hasForeignContribution: false,
+          has12AB: false,
+          has80G: false,
+          hasCsrFunding: false,
+        },
+      }
+    )
+
+    expect(byField(rows, 'Name')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Registration Number')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Date of Registration')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Address')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'PAN Number')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Entity Type')).toMatchObject({ status: 'match', deviations: [] })
+    expect(rows.find((entry) => entry.field === 'CIN')).toBeUndefined()
+    expect(rows.find((entry) => entry.field === 'Section 8 Licence Number')).toBeUndefined()
+    expect(rows.find((entry) => entry.field === 'TAN Number')).toBeUndefined()
+    expect(rows.find((entry) => entry.field === 'FCRA Number')).toBeUndefined()
+  })
+
+  it('flags Entity Type mismatch when a Trust/Society uploads a document carrying a CIN or wrong entity doc, and checks conditional FCRA/CSR-1 mismatches', () => {
+    const rows = buildCrossDocumentComparisons(
+      'ngos',
+      [
+        doc('ngoSocietyRegistrationCertificate', 'Society Registration Certificate', {
+          CIN: 'U85100MH2021NPL123456',
+        }),
+        doc('ngoSection8Licence', 'Section 8 Licence'),
+        doc('ngoFcraPhoto', 'FCRA Registration Document', {
+          'FCRA Number': '231660999',
+          'Valid Until': '2028-12-31',
+        }),
+        doc('ngoCsr1Certificate', 'CSR-1 Certificate', {
+          'CSR-1 Number': 'CSR00011122',
+        }),
+      ],
+      {
+        registration_type: 'Society',
+        fcra_number: '231660000',
+        fcra_expiry: '2028-12-31',
+        csr1: 'CSR00011122',
+        applicability_flags: {
+          hasForeignContribution: true,
+          hasCsrFunding: true,
+        },
+      }
+    )
+
+    expect(byField(rows, 'Entity Type')).toMatchObject({
+      status: 'mismatch',
+      deviations: ['Society Registration Certificate', 'Section 8 Licence'],
+    })
+    expect(byField(rows, 'FCRA Number')).toMatchObject({
+      status: 'mismatch',
+      deviations: ['Form input'],
+    })
+    expect(byField(rows, 'FCRA Expiry')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'CSR-1 Registration Number')).toMatchObject({ status: 'match', deviations: [] })
+  })
+
+  it('cross-verifies NGO member name, PAN, and Aadhaar against their uploaded documents without contaminating NGO entity fields', () => {
+    const rows = buildCrossDocumentComparisons(
+      'ngos',
+      [
+        doc('ngoPanCard', 'PAN Card of NGO', {
+          'Organization Name': 'Seva Trust',
+          'PAN Number': 'AAATS1234F',
+        }),
+        doc('ngoMember_member-1_pan', 'Ramesh Kumar — PAN Card', {
+          Name: 'Ramesh Kumar',
+          'PAN Number': 'ABCDE1234F',
+        }),
+        doc('ngoMember_member-1_aadhaar', 'Ramesh Kumar — Aadhaar Card', {
+          'Full Name': 'Ramesh Kumar',
+          'Aadhaar Number': '1234 5678 9012',
+        }),
+        doc('ngoMember_member-2_pan', 'Sita Devi — PAN Card', {
+          Name: 'Sita Sharma',
+          'PAN Number': 'FGHIJ9999K',
+        }),
+      ],
+      {
+        ngo_name: 'Seva Trust',
+        pan: 'AAATS1234F',
+        members: [
+          {
+            id: 'member-1',
+            name: 'Ramesh Kumar',
+            designation: 'Managing Trustee',
+            pan: 'ABCDE1234F',
+            aadhaar: '123456789012',
+          },
+          {
+            id: 'member-2',
+            name: 'Sita Devi',
+            designation: 'Trustee',
+            pan: 'FGHIJ5678K',
+            aadhaar: '999988887777',
+          },
+        ],
+      }
+    )
+
+    expect(byField(rows, 'Name')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'PAN Number')).toMatchObject({ status: 'match', deviations: [] })
+
+    expect(byField(rows, 'Ramesh Kumar — Name')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Ramesh Kumar — PAN Number')).toMatchObject({ status: 'match', deviations: [] })
+    expect(byField(rows, 'Ramesh Kumar — Aadhaar Number')).toMatchObject({ status: 'match', deviations: [] })
+
+    expect(byField(rows, 'Sita Devi — Name')).toMatchObject({
+      status: 'mismatch',
+      deviations: ['Form input'],
+    })
+    expect(byField(rows, 'Sita Devi — PAN Number')).toMatchObject({
+      status: 'mismatch',
+      deviations: ['Form input'],
+    })
+    expect(byField(rows, 'Sita Devi — Aadhaar Number')).toMatchObject({ status: 'incomplete' })
+  })
 })

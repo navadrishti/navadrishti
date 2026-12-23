@@ -9,6 +9,7 @@ import { getNgoVerificationStatus } from '@/lib/ngo-verification/status'
 import {
   initiateNgoVerification,
   reverifyNgoVerification,
+  validateNgoChecklistSubmission,
   type NgoVerificationSubmission,
 } from '@/lib/ngo-verification/submission'
 import { createSupabaseFake, type FakeResult } from './support/supabase-fake'
@@ -236,5 +237,182 @@ describe('reverifyNgoVerification', () => {
       compliance_documents: { csr1: 'https://x/csr1.pdf', pending_reverification: { twelve_a: 'https://x/12a.pdf' } },
       verification_documents: { ngo: { reverification_status: 'pending' } },
     })
+  })
+})
+
+const completeCommonDocs = {
+  ngoPanCard: 'https://x/pan.pdf',
+  ngoAddressProof: 'https://x/addr.pdf',
+  ngoAppointmentAmendmentRecords: 'https://x/appt.pdf',
+  ngoAuditedFinancialStatements: 'https://x/audit.pdf',
+  bankStatement: 'https://x/bank.pdf',
+  ngoMeetingMinutesResolutions: 'https://x/minutes.pdf',
+  ngoBankSignatoryResolutions: 'https://x/sig.pdf',
+}
+
+describe('validateNgoChecklistSubmission', () => {
+  it('rejects invalid registrationType', async () => {
+    const res = await validateNgoChecklistSubmission(4, 'initiate', {
+      organizationName: 'Asha',
+      registrationNumber: 'REG-1',
+      registrationType: 'Private',
+    })
+    expect(res?.status).toBe(400)
+  })
+
+  it('rejects missing entity-specific and Section 8 identifiers/documents', async () => {
+    useDb({ 'users.select': [{ data: { profile_data: {} } }] })
+    const trustRes = await validateNgoChecklistSubmission(4, 'initiate', {
+      organizationName: 'Asha',
+      registrationNumber: 'REG-1',
+      registrationType: 'Trust',
+      documents: {
+        ...completeCommonDocs,
+        ngoTrustRegistrationCertificate: 'https://x/cert.pdf',
+        ngoTrusteesKyc: 'https://x/kyc.pdf',
+      },
+    })
+    expect(trustRes?.status).toBe(400)
+    expect((await trustRes!.json()).error).toMatch(/Registered Trust Deed/)
+
+    useDb({ 'users.select': [{ data: { profile_data: {} } }] })
+    const s8Res = await validateNgoChecklistSubmission(4, 'initiate', {
+      organizationName: 'Asha S8',
+      registrationNumber: 'REG-S8',
+      registrationType: 'Section 8',
+      documents: completeCommonDocs,
+    })
+    expect(s8Res?.status).toBe(400)
+    expect((await s8Res!.json()).error).toMatch(/CIN number and Section 8 Licence/)
+  })
+
+  it('enforces conditional documents when applicability flags are enabled', async () => {
+    useDb({ 'users.select': [{ data: { profile_data: {} } }] })
+    const res = await validateNgoChecklistSubmission(4, 'initiate', {
+      organizationName: 'Asha Society',
+      registrationNumber: 'SOC-1',
+      registrationType: 'Society',
+      fcraNumber: 'FC-1',
+      applicabilityFlags: { hasForeignContribution: true },
+      documents: {
+        ...completeCommonDocs,
+        ngoSocietyRegistrationCertificate: 'https://x/soc.pdf',
+        ngoMoa: 'https://x/moa.pdf',
+        ngoSocietyRulesByelaws: 'https://x/rules.pdf',
+        ngoSocietyGoverningBodyKyc: 'https://x/kyc.pdf',
+        ngoFcraPhoto: 'https://x/fcra.pdf',
+      },
+    })
+    expect(res?.status).toBe(400)
+    expect((await res!.json()).error).toMatch(/Designated FCRA Bank/)
+  })
+
+  it('passes reverify when existing verified docs (including legacy aliases) are on profile', async () => {
+    useDb({
+      'users.select': [
+        {
+          data: {
+            profile_data: {
+              verification_documents: {
+                ngo: {
+                  documents: {
+                    ...completeCommonDocs,
+                    ngoRegistrationCertificate: 'https://x/legacy-cert.pdf',
+                    ngoTrustOrMoaAoa: 'https://x/legacy-deed.pdf',
+                    ngoTrusteesKyc: 'https://x/kyc.pdf',
+                  },
+                },
+              },
+            },
+          },
+        },
+      ],
+    })
+    const res = await validateNgoChecklistSubmission(4, 'reverify', {
+      organizationName: 'Asha Trust',
+      registrationNumber: 'REG-1',
+      registrationType: 'Trust',
+      documents: { ngoPanCard: 'https://x/new-pan.pdf' },
+    })
+    expect(res).toBeNull()
+  })
+
+  it('persists new Section 8 / Excel entered fields and applicability flags', async () => {
+    const fake = useDb({ 'users.select': [{ data: { profile_data: {} } }] })
+    const res = await initiateNgoVerification(4, {
+      organizationName: 'Asha S8',
+      registrationNumber: 'REG-S8',
+      registrationType: 'Section 8',
+      panNumber: 'aaata1234b',
+      cinNumber: 'u85100mh2020npl123456',
+      section8LicenceNumber: 'LIC-1',
+      tanNumber: 'mumt12345a',
+      darpanId: 'MH/2020/1',
+      gstNumber: '27aaata1234b1z5',
+      applicabilityFlags: { hasTan: true, hasDarpan: true, hasGst: true, hasCharityFilings: true },
+      documents: completeCommonDocs,
+    })
+    expect(res.status).toBe(200)
+    const userPayload = fake.writes('users')[0].payload as Record<string, unknown>
+    expect(userPayload.profile_data).toMatchObject({
+      verification_documents: {
+        ngo: {
+          entered_fields: {
+            cin: 'U85100MH2020NPL123456',
+            section8_licence: 'LIC-1',
+            tan: 'MUMT12345A',
+            darpan_id: 'MH/2020/1',
+            gst: '27AAATA1234B1Z5',
+            applicability_flags: expect.objectContaining({
+              hasTan: true,
+              hasDarpan: true,
+              hasGst: true,
+              hasCharityFilings: false,
+            }),
+          },
+        },
+      },
+    })
+  })
+
+  it('rejects NGO initiate when members are below minimum or member PAN/Aadhaar docs are missing', async () => {
+    const societyDocs = {
+      ...completeCommonDocs,
+      ngoSocietyRegistrationCertificate: 'https://x/soc.pdf',
+      ngoMoa: 'https://x/moa.pdf',
+      ngoSocietyRulesByelaws: 'https://x/rules.pdf',
+      ngoSocietyGoverningBodyKyc: 'https://x/kyc.pdf',
+    }
+    useDb({ 'users.select': [{ data: { profile_data: {} } }] })
+    const belowMinRes = await validateNgoChecklistSubmission(4, 'initiate', {
+      organizationName: 'Asha Society',
+      registrationNumber: 'SOC-1',
+      registrationType: 'Society',
+      members: [
+        { id: 'm1', name: 'A', designation: 'President', pan: 'ABCDE1234F', aadhaar: '123456789012' },
+      ],
+      documents: societyDocs,
+    })
+    expect(belowMinRes?.status).toBe(400)
+    expect((await belowMinRes!.json()).error).toMatch(/at least 7 members/i)
+
+    useDb({ 'users.select': [{ data: { profile_data: {} } }] })
+    const missingMemberDocRes = await validateNgoChecklistSubmission(4, 'initiate', {
+      organizationName: 'Asha Trust',
+      registrationNumber: 'TR-1',
+      registrationType: 'Trust',
+      members: [
+        { id: 'm1', name: 'Ramesh Kumar', designation: 'Trustee', pan: 'ABCDE1234F', aadhaar: '123456789012' },
+      ],
+      documents: {
+        ...completeCommonDocs,
+        ngoTrustRegistrationCertificate: 'https://x/cert.pdf',
+        ngoTrustDeed: 'https://x/deed.pdf',
+        ngoTrusteesKyc: 'https://x/kyc.pdf',
+        ngoMember_m1_pan: 'https://x/m1-pan.pdf',
+      },
+    })
+    expect(missingMemberDocRes?.status).toBe(400)
+    expect((await missingMemberDocRes!.json()).error).toMatch(/Ramesh Kumar — Aadhaar Card/i)
   })
 })

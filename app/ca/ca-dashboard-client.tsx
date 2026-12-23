@@ -16,8 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
-import { CAVerificationReview, caReviewDescription, isCaReviewLocked, type CAReviewItem } from '@/components/ca-verification-review';
+import { CAVerificationReview, CaReviewActionFooter, caReviewDescription, isCaReviewLocked, type CAReviewItem } from '@/components/ca-verification-review';
 import type { CaComplianceTagKey, CaComplianceTagOption } from '@/lib/auth';
 import { sanitizeCaReviewItem } from '@/lib/ca-review/pack-visibility';
 import { CAReviewHistoryFeed } from '@/components/ca-review-history-feed';
@@ -482,37 +481,16 @@ export default function CADashboardClient() {
               />
 
               {!isCaReviewLocked(selectedItem) ? (
-                <>
-              {/* Rejection Reason */}
-              <div>
-                <label className="text-sm font-medium">Rejection Reason (if rejecting)</label>
-                <Textarea
-                  value={rejectionReason}
-                  onChange={(e) => setRejectionReason(e.target.value)}
-                  placeholder="Provide reason for rejection..."
-                  className="mt-1"
+                <CaReviewActionFooter
+                  item={selectedItem}
+                  type={selectedType}
+                  rejectionReason={rejectionReason}
+                  onRejectionReasonChange={setRejectionReason}
+                  onApprove={() => handleAction('approve')}
+                  onReject={() => handleAction('reject')}
+                  actionLoading={actionLoading}
+                  reviewLoading={reviewLoading}
                 />
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex gap-3 pt-4">
-                <Button
-                  onClick={() => handleAction('approve')}
-                  disabled={actionLoading || reviewLoading}
-                  className="flex-1 bg-green-600 hover:bg-green-700"
-                >
-                    {actionLoading ? 'Processing...' : 'Approve'}
-                  </Button>
-                  <Button
-                    onClick={() => handleAction('reject')}
-                    disabled={actionLoading || reviewLoading}
-                    variant="destructive"
-                    className="flex-1"
-                  >
-                    {actionLoading ? 'Processing...' : 'Reject'}
-                </Button>
-              </div>
-                </>
               ) : null}
             </div>
           )}
