@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
+import { cloudinary } from '@/lib/cloudinary';
 import { db, supabase } from '@/lib/db';
 import { untrustedDocumentResponse } from '@/lib/ca-review/document-urls';
+import {
+  ownerUserIdFromVerificationPublicId,
+  parseKycDocumentRef,
+} from '@/lib/kyc/document-refs';
 import {
   NGO_CHECKLIST_ITEMS,
   getMissingRequiredNgoOperationalAuditItems,
@@ -32,6 +37,85 @@ function sanitizeOperationalDocuments(input: unknown): {
   }
 
   return { documents, invalidKeys };
+}
+
+function extractOwnedCloudinaryAsset(
+  value: string,
+  userId: number
+): {
+  publicId: string;
+  resourceType: 'image' | 'raw' | 'video';
+  deliveryType: 'authenticated' | 'upload';
+} | null {
+  const ref = parseKycDocumentRef(value);
+  if (ref) {
+    if (ownerUserIdFromVerificationPublicId(ref.publicId) !== userId) return null;
+    return {
+      publicId: ref.publicId,
+      resourceType: ref.resourceType,
+      deliveryType: ref.deliveryType,
+    };
+  }
+
+  try {
+    const url = new URL(value);
+    if (url.hostname !== 'res.cloudinary.com') return null;
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (parts.length < 5) return null;
+    const resourceType = parts[1];
+    const deliveryType = parts[2];
+    if (
+      (resourceType !== 'image' && resourceType !== 'raw' && resourceType !== 'video') ||
+      (deliveryType !== 'authenticated' && deliveryType !== 'upload')
+    ) {
+      return null;
+    }
+    const rest = parts.slice(3);
+    const withoutVersion = /^v\d+$/.test(rest[0]) ? rest.slice(1) : rest;
+    const rawPublicId = decodeURIComponent(withoutVersion.join('/'));
+    const publicId =
+      resourceType === 'image' ? rawPublicId.replace(/\.[^./]+$/, '') : rawPublicId;
+    if (!publicId || ownerUserIdFromVerificationPublicId(publicId) !== userId) return null;
+    return { publicId, resourceType, deliveryType };
+  } catch {
+    return null;
+  }
+}
+
+async function destroyReplacedOperationalAssets(
+  userId: number,
+  replacedRefs: string[],
+  activeRefs: Set<string>
+): Promise<void> {
+  if (
+    replacedRefs.length === 0 ||
+    !process.env.CLOUDINARY_CLOUD_NAME ||
+    !process.env.CLOUDINARY_API_KEY ||
+    !process.env.CLOUDINARY_API_SECRET
+  ) {
+    return;
+  }
+
+  const uniqueToDestroy = new Set<string>();
+  for (const ref of replacedRefs) {
+    if (ref && !activeRefs.has(ref)) {
+      uniqueToDestroy.add(ref);
+    }
+  }
+
+  for (const ref of uniqueToDestroy) {
+    const asset = extractOwnedCloudinaryAsset(ref, userId);
+    if (!asset) continue;
+    try {
+      await cloudinary.uploader.destroy(asset.publicId, {
+        resource_type: asset.resourceType,
+        type: asset.deliveryType,
+        invalidate: true,
+      });
+    } catch (destroyError) {
+      console.warn('Failed to delete replaced operational/audit asset:', destroyError);
+    }
+  }
 }
 
 export async function getOperationalAuditState(userId: number) {
@@ -124,6 +208,18 @@ export async function saveOperationalAuditDocuments(
       ...documents,
     };
 
+    const changedDocuments: Record<string, string> = {};
+    const replacedRefs: string[] = [];
+    for (const [key, value] of Object.entries(documents)) {
+      const previousValue = existingOperationalDocs[key];
+      if (previousValue !== value) {
+        changedDocuments[key] = value;
+        if (previousValue) {
+          replacedRefs.push(previousValue);
+        }
+      }
+    }
+
     const existingFlags = sanitizeNgoOperationalApplicabilityFlags(
       existingNgoBlock.operational_audit_applicability_flags
     );
@@ -167,13 +263,24 @@ export async function saveOperationalAuditDocuments(
       .eq('id', userId)
       .throwOnError();
 
-    if (Object.keys(documents).length > 0) {
+    if (Object.keys(changedDocuments).length > 0) {
       await db.verificationDocuments.syncActorDocuments({
         userId,
         actorType: 'ngo',
-        documents,
+        documents: changedDocuments,
         status: 'uploaded',
       });
+    }
+
+    if (replacedRefs.length > 0) {
+      const activeRefs = new Set<string>(
+        [
+          ...Object.values(mergedDocuments),
+          ...Object.values(parseJsonObject(existingNgoBlock.documents)),
+          ...Object.values(parseJsonObject(existingNgoBlock.reverification_documents)),
+        ].filter((val): val is string => typeof val === 'string' && val.trim().length > 0)
+      );
+      await destroyReplacedOperationalAssets(userId, replacedRefs, activeRefs);
     }
 
     return NextResponse.json({
@@ -182,7 +289,7 @@ export async function saveOperationalAuditDocuments(
       applicabilityFlags: nextFlags,
       submittedAt,
       status: 'submitted',
-      message: 'Operational & audit documents saved successfully.',
+      message: 'Operational & Audit documents submitted successfully.',
     });
   } catch (error) {
     console.error('NGO operational/audit upload error:', error);
