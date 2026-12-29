@@ -18,6 +18,7 @@ import { normalizeNgoMembers, type NgoMemberRecord } from '@/lib/ngo-verificatio
 import { parseJsonObject } from '@/lib/utils'
 import { buildCrossDocumentComparisons } from './cross-field-comparisons'
 import { extractDocuments } from './documents'
+import { evaluateNgoChecklistReview } from './ngo-checklist-review'
 import { applyNgoExpiryOverlay } from './ngo-compliance'
 import { effectiveCaQueueStatus, hasLiveVerificationPack, sanitizeCaReviewItem } from './pack-visibility'
 import {
@@ -227,9 +228,24 @@ export function mapQueueItem(type: CAQueueType, row: VerificationQueueRow): CAQu
           }
 
   if (type === 'ngos') {
-    const next = livePack
+    const overlaid = livePack
       ? applyNgoExpiryOverlay(mapped, documents, parseJsonObject(typeBlock.ocr_expiries))
       : { ...mapped, field_comparisons: [] }
+    const next = livePack
+      ? {
+          ...overlaid,
+          checklist_review: evaluateNgoChecklistReview({
+            item: overlaid,
+            documents,
+            comparisons: overlaid.field_comparisons,
+            operationalAuditDocuments: parseJsonObject(typeBlock.operational_audit_documents),
+            operationalAuditStatus:
+              typeof typeBlock.operational_audit_status === 'string'
+                ? typeBlock.operational_audit_status
+                : undefined,
+          }),
+        }
+      : overlaid
     return sanitizeCaReviewItem(next)
   }
 

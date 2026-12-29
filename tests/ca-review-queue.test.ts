@@ -192,6 +192,9 @@ describe('mapQueueItem', () => {
       allotted_compliance_tags: ['twelve_a', 'csr1'],
     })
     expect(item.compliance_tag_options).toHaveLength(7)
+    expect(item.checklist_review).toBeTruthy()
+    expect(item.checklist_review?.kycItems.length).toBeGreaterThan(0)
+    expect(item.checklist_review?.operationalAuditItems.length).toBeGreaterThan(0)
     const options = item.compliance_tag_options as Array<{ key: string; eligible: boolean }>
     expect(
       options
