@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { encodeKycDocumentRef } from '@/lib/kyc/document-refs';
 import { resolveNgoOperationalAuditRequirements } from '@/lib/ngo-verification/checklist';
 import {
   getOperationalAuditState,
@@ -6,11 +7,19 @@ import {
 } from '@/lib/ngo-verification/operational-audit';
 import { createSupabaseFake, type FakeResult } from './support/supabase-fake';
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), syncActorDocuments: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  from: vi.fn(),
+  syncActorDocuments: vi.fn(),
+  destroy: vi.fn(),
+}));
 
 vi.mock('@/lib/db', () => ({
   supabase: { from: mocks.from },
   db: { verificationDocuments: { syncActorDocuments: mocks.syncActorDocuments } },
+}));
+
+vi.mock('@/lib/cloudinary', () => ({
+  cloudinary: { uploader: { destroy: mocks.destroy } },
 }));
 
 function useDb(responses: Record<string, FakeResult[]> = {}) {
@@ -22,6 +31,7 @@ function useDb(responses: Record<string, FakeResult[]> = {}) {
 beforeEach(() => {
   mocks.from.mockReset();
   mocks.syncActorDocuments.mockReset().mockResolvedValue(undefined);
+  mocks.destroy.mockReset().mockResolvedValue({ result: 'ok' });
   vi.stubEnv('CLOUDINARY_CLOUD_NAME', 'demo');
 });
 
@@ -172,5 +182,97 @@ describe('NGO operational & audit documents', () => {
         status: 'uploaded',
       })
     );
+  });
+
+  it('replaces updated documents (deleting old assets) while leaving non-updated documents untouched', async () => {
+    vi.stubEnv('CLOUDINARY_API_KEY', 'test-key');
+    vi.stubEnv('CLOUDINARY_API_SECRET', 'test-secret');
+
+    const mandatoryItems = resolveNgoOperationalAuditRequirements('Trust', {}).applicable;
+    const oldTbRef = encodeKycDocumentRef({
+      deliveryType: 'authenticated',
+      resourceType: 'raw',
+      publicId: 'verification/ngo/4/ngoTrialBalanceLedgers_100_old',
+      documentId: '11111111-1111-4111-8111-111111111111',
+    });
+    const newTbRef = encodeKycDocumentRef({
+      deliveryType: 'authenticated',
+      resourceType: 'raw',
+      publicId: 'verification/ngo/4/ngoTrialBalanceLedgers_200_new',
+      documentId: '11111111-1111-4111-8111-111111111111',
+    });
+
+    const initialDocs = Object.fromEntries(
+      mandatoryItems.map((item, idx) => [
+        item.key,
+        item.key === 'ngoTrialBalanceLedgers'
+          ? oldTbRef
+          : encodeKycDocumentRef({
+              deliveryType: 'authenticated',
+              resourceType: 'raw',
+              publicId: `verification/ngo/4/${item.key}_100_unchanged`,
+              documentId: `22222222-2222-4222-8222-2222222222${String(idx).padStart(2, '0')}`,
+            }),
+      ])
+    );
+
+    const fake = useDb({
+      'users.select': [
+        {
+          data: {
+            user_type: 'ngo',
+            verification_status: 'verified',
+            profile_data: {
+              verification_documents: {
+                ngo: {
+                  operational_audit_status: 'submitted',
+                  operational_audit_documents: initialDocs,
+                },
+              },
+            },
+          },
+        },
+      ],
+    });
+
+    const response = await saveOperationalAuditDocuments(4, {
+      documents: {
+        ...initialDocs,
+        ngoTrialBalanceLedgers: newTbRef,
+      },
+      applicabilityFlags: {},
+    });
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.documents.ngoTrialBalanceLedgers).toBe(newTbRef);
+    for (const item of mandatoryItems) {
+      if (item.key !== 'ngoTrialBalanceLedgers') {
+        expect(body.documents[item.key]).toBe(initialDocs[item.key]);
+      }
+    }
+
+    const writePayload = fake.writes('users')[0].payload as Record<string, unknown>;
+    const savedProfile = writePayload.profile_data as {
+      verification_documents: { ngo: { operational_audit_documents: Record<string, string> } };
+    };
+    expect(
+      savedProfile.verification_documents.ngo.operational_audit_documents.ngoTrialBalanceLedgers
+    ).toBe(newTbRef);
+
+    expect(mocks.syncActorDocuments).toHaveBeenCalledTimes(1);
+    expect(mocks.syncActorDocuments).toHaveBeenCalledWith({
+      userId: 4,
+      actorType: 'ngo',
+      documents: { ngoTrialBalanceLedgers: newTbRef },
+      status: 'uploaded',
+    });
+
+    expect(mocks.destroy).toHaveBeenCalledTimes(1);
+    expect(mocks.destroy).toHaveBeenCalledWith('verification/ngo/4/ngoTrialBalanceLedgers_100_old', {
+      resource_type: 'raw',
+      type: 'authenticated',
+      invalidate: true,
+    });
   });
 });

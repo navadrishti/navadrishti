@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import ProtectedRoute from '@/components/protected-route';
@@ -12,7 +12,13 @@ import { normalizeNgoEntityType } from '@/lib/ngo-verification/checklist';
 import { parseJsonObject } from '@/lib/utils';
 
 export default function NgoVerificationOverviewPage() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+
+  useEffect(() => {
+    if (typeof refreshUser === 'function') {
+      void refreshUser();
+    }
+  }, [refreshUser]);
 
   const profileData = useMemo(
     () => parseJsonObject(user?.profile_data || user?.profile),
@@ -32,6 +38,16 @@ export default function NgoVerificationOverviewPage() {
 
   const verificationStatus = user?.verification_status || 'unverified';
   const reverificationPending = Boolean(profileData.reverification_pending);
+  const operationalAuditStatus =
+    typeof ngoBlock.operational_audit_status === 'string'
+      ? ngoBlock.operational_audit_status.trim().toLowerCase()
+      : '';
+  const hasSubmittedOperationalAudit =
+    Boolean(
+      typeof ngoBlock.operational_audit_submitted_at === 'string' &&
+        ngoBlock.operational_audit_submitted_at.trim()
+    ) ||
+    (operationalAuditStatus !== '' && operationalAuditStatus !== 'not_submitted');
 
   return (
     <ProtectedRoute userTypes={['ngo']}>
@@ -54,8 +70,8 @@ export default function NgoVerificationOverviewPage() {
             Manage your Statutory &amp; Financial Verification (KYC) and ongoing operational &amp;
             audit verification.
           </p>
-          <p className="text-sm font-semibold text-slate-900">
-            Completing both KYC Verification and Operational &amp; Audit Verification is mandatory to
+          <p className="text-sm font-semibold text-red-500">
+            * Completing both KYC Verification and Operational &amp; Audit Verification is mandatory to
             be eligible for verification as an NGO
           </p>
         </div>
@@ -118,7 +134,11 @@ export default function NgoVerificationOverviewPage() {
             <CardContent>
               <Link href="/verification/operational-audit" className="inline-block w-full sm:w-auto">
                 <Button size="sm" className="w-full sm:w-80 justify-between">
-                  <span>Open Operational &amp; Audit Verification</span>
+                  <span>
+                    {hasSubmittedOperationalAudit
+                      ? 'Update Operational & Audit Verification'
+                      : 'Open Operational & Audit Verification'}
+                  </span>
                   <ArrowRight className="h-4 w-4 shrink-0" />
                 </Button>
               </Link>

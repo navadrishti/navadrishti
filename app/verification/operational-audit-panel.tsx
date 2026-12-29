@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useAuth } from '@/lib/auth-context';
 import { clientAuthHeaders, getClientSessionToken } from '@/lib/client-session';
 import {
   NGO_CONDITION_TOGGLES,
@@ -41,12 +42,15 @@ function createDefaultOperationalFlags(): Record<NgoOperationalConditionKey, boo
 export function OperationalAuditPanel({
   initialEntityType = 'Trust',
 }: OperationalAuditPanelProps) {
+  const auth = useAuth();
   const [entityType, setEntityType] = useState<NgoEntityType>(initialEntityType);
   const [applicabilityFlags, setApplicabilityFlags] = useState<
     Record<NgoOperationalConditionKey, boolean>
   >(createDefaultOperationalFlags);
   const [uploadedUrls, setUploadedUrls] = useState<Record<string, string>>({});
   const [selectedFiles, setSelectedFiles] = useState<Record<string, File | null>>({});
+  const [uploadResetKey, setUploadResetKey] = useState(0);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
   const [loadingState, setLoadingState] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +80,11 @@ export function OperationalAuditPanel({
         }
         setUploadedUrls(docs);
         setApplicabilityFlags(nextFlags);
+        const statusValue = typeof data.status === 'string' ? data.status.trim().toLowerCase() : '';
+        setHasSubmitted(
+          Boolean(typeof data.submittedAt === 'string' && data.submittedAt.trim()) ||
+            (statusValue !== '' && statusValue !== 'not_submitted')
+        );
       } catch {
         // Keep defaults on transient fetch failure
       } finally {
@@ -109,6 +118,11 @@ export function OperationalAuditPanel({
         (item) => !(selectedFiles[item.key] instanceof File) && !uploadedUrls[item.key]?.trim()
       ),
     [requiredItems, selectedFiles, uploadedUrls]
+  );
+
+  const hasPendingNewUploads = useMemo(
+    () => requiredItems.some((item) => selectedFiles[item.key] instanceof File),
+    [requiredItems, selectedFiles]
   );
 
   const handleFileChange = (key: string, fileList: FileList | null) => {
@@ -174,7 +188,16 @@ export function OperationalAuditPanel({
         (parseJsonObject(result.documents) as Record<string, string>) || nextUploaded
       );
       setSelectedFiles({});
-      const msg = result.message || 'Operational & audit documents saved successfully.';
+      setUploadResetKey((prev) => prev + 1);
+      setHasSubmitted(true);
+      if (typeof auth?.refreshUser === 'function') {
+        try {
+          await auth.refreshUser();
+        } catch {
+          // Submission is already saved; ignore transient refresh errors
+        }
+      }
+      const msg = result.message || 'Operational & Audit documents submitted successfully.';
       setSuccess(msg);
       toast.success(msg);
     } catch (saveError) {
@@ -210,6 +233,7 @@ export function OperationalAuditPanel({
           <p className="text-xs text-muted-foreground">{item.description}</p>
         ) : null}
         <Input
+          key={`${item.key}-${uploadResetKey}`}
           id={item.key}
           type="file"
           accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
@@ -340,7 +364,7 @@ export function OperationalAuditPanel({
       </Card>
 
       <div className="flex justify-end">
-        <Button onClick={handleSave} disabled={saving}>
+        <Button onClick={handleSave} disabled={saving || (hasSubmitted && !hasPendingNewUploads)}>
           {saving ? 'Submitting...' : 'Submit Verification'}
         </Button>
       </div>
