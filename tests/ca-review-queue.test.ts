@@ -589,7 +589,11 @@ describe('getCAReview', () => {
       'users.select': [{ data: { profile_data: profile } }],
     })
     const review = await getCAReview('ngos', 4)
-    expect(review).toMatchObject({ twelve_a_expiry: '2099-12-31', ocr_expiries: { twelve_a: '2099-12-31' } })
+    expect(review).toMatchObject({ twelve_a_expiry: '2090-01-01', ocr_expiries: { twelve_a: '2099-12-31' } })
+    const twelveAOption = (review.compliance_tag_options as Array<Record<string, unknown>>).find(
+      (option) => option.key === 'twelve_a'
+    )
+    expect(twelveAOption).toMatchObject({ expiry_mismatch: true, eligible: false })
     const [update] = fake.writes('users')
     const block = ((update.payload as { profile_data: Profile }).profile_data.verification_documents as Record<string, Profile>).ngo
     expect(block.ocr_expiries).toEqual({ twelve_a: '2099-12-31' })

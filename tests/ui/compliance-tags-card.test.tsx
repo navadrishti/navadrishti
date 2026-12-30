@@ -95,4 +95,71 @@ describe('ComplianceTagsCard', () => {
     expect(checkboxForLabel('Trust')).not.toBeChecked()
     expect(checkboxForLabel('Society')).not.toBeChecked()
   })
+
+  it('hides expiry date and days remaining and disables all tags while OCR is loading', () => {
+    const options = listCaComplianceTagOptions({
+      registrationType: 'Trust',
+      numbers: { twelve_a: '12A-1', csr1: 'CSR-1' },
+      expiries: { twelve_a: '2099-03-31', csr1: '2098-11-30' },
+      ocrExpiries: { twelve_a: '2099-03-31', csr1: '2099-12-31' },
+    })
+
+    render(
+      <ComplianceTagsCard
+        options={options}
+        complianceTags={[]}
+        onComplianceTagsChange={vi.fn()}
+        readOnly={false}
+        ocrLoading={true}
+      />
+    )
+
+    expect(screen.queryByText(/Expiry date:/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Days remaining:/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/No number or certificate on file/i)).not.toBeInTheDocument()
+    for (const label of ['12A', '80G', 'CSR-1', 'FCRA', 'Trust', 'Society', 'Section 8']) {
+      const checkbox = checkboxForLabel(label)
+      expect(checkbox).toBeDisabled()
+      expect(checkbox.closest('label')).toHaveClass('opacity-60')
+    }
+  })
+
+  it('shows matched expiry date & days remaining when matched, and alert icon with mismatch text (un-dimmed) when mismatched', () => {
+    const options = listCaComplianceTagOptions({
+      registrationType: 'Trust',
+      numbers: { twelve_a: '12A-1', csr1: 'CSR-1' },
+      expiries: { twelve_a: '2099-03-31', csr1: '2098-11-30' },
+      ocrExpiries: { twelve_a: '2099-03-31', csr1: '2099-12-31' },
+    })
+
+    render(
+      <ComplianceTagsCard
+        options={options}
+        complianceTags={[]}
+        onComplianceTagsChange={vi.fn()}
+        readOnly={false}
+        ocrLoading={false}
+      />
+    )
+
+    // Matched 12A is enabled and shows Expiry date + Days remaining
+    const twelveACheckbox = checkboxForLabel('12A')
+    expect(twelveACheckbox).toBeEnabled()
+    const twelveARow = twelveACheckbox.closest('label') as HTMLElement
+    expect(within(twelveARow).getByText('Expiry date: 31/03/2099')).toBeInTheDocument()
+    expect(within(twelveARow).getByText(/Days remaining:/i)).toBeInTheDocument()
+
+    // Mismatched CSR-1 replaces selector with alert icon, shows "Expiry date: mismatch", and is not dimmed
+    const csrAlert = screen.getByRole('img', { name: /CSR-1 expiry date mismatch/i })
+    const csrRow = csrAlert.parentElement as HTMLElement
+    expect(within(csrRow).queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(within(csrRow).getByText('Expiry date: mismatch')).toBeInTheDocument()
+    expect(within(csrRow).queryByText(/Days remaining:/i)).not.toBeInTheDocument()
+    expect(csrRow).not.toHaveClass('opacity-60')
+
+    // Not-applicable FCRA remains disabled and dimmed
+    const fcraCheckbox = checkboxForLabel('FCRA')
+    expect(fcraCheckbox).toBeDisabled()
+    expect(fcraCheckbox.closest('label')).toHaveClass('opacity-60')
+  })
 })

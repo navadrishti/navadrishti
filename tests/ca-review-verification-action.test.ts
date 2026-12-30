@@ -420,6 +420,41 @@ describe('applyCAVerificationAction NGO compliance tags', () => {
     expect(result).toMatchObject({ stakeholder_name: 'Seva Trust' })
   })
 
+  it('does not overwrite entered expiry dates with OCR values and blocks mismatched tags from allotment', async () => {
+    const mismatchProfile = {
+      verification_documents: {
+        ngo: {
+          submitted_at: '2026-01-01T00:00:00Z',
+          entered_fields: {
+            twelve_a: 'T12',
+            twelve_a_expiry: '2090-01-01',
+            csr1: 'CSR00001',
+            csr1_expiry: '2099-06-30',
+          },
+          ocr_expiries: {
+            twelve_a: '2099-12-31',
+            csr1: '2099-06-30',
+          },
+        },
+      },
+    }
+    const fake = setup({
+      table: 'ngo_verifications',
+      row: { ngo_name: 'Seva Trust' },
+      user: { profile_data: mismatchProfile },
+    })
+    await applyCAVerificationAction({
+      type: 'ngos',
+      id: 4,
+      action: 'approve',
+      compliance_tags: ['twelve_a', 'csr1'],
+      ca,
+    })
+    const profile = payloadOf(fake, 'users').profile_data as JsonRecord
+    expect(profile.verification_documents.ngo.entered_fields.twelve_a_expiry).toBe('2090-01-01')
+    expect(profile.ca_compliance_tags).toEqual(['csr1'])
+  })
+
   it('does not allot tags on rejection', async () => {
     const fake = setup({ table: 'ngo_verifications', user: { profile_data: ngoProfile } })
     await applyCAVerificationAction({ type: 'ngos', id: 4, action: 'reject', reason: 'Blurry', compliance_tags: ['12A'], ca })
