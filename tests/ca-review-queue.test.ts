@@ -192,6 +192,9 @@ describe('mapQueueItem', () => {
       allotted_compliance_tags: ['twelve_a', 'csr1'],
     })
     expect(item.compliance_tag_options).toHaveLength(7)
+    expect(item.checklist_review).toBeTruthy()
+    expect(item.checklist_review?.kycItems.length).toBeGreaterThan(0)
+    expect(item.checklist_review?.operationalAuditItems.length).toBeGreaterThan(0)
     const options = item.compliance_tag_options as Array<{ key: string; eligible: boolean }>
     expect(
       options
@@ -586,7 +589,11 @@ describe('getCAReview', () => {
       'users.select': [{ data: { profile_data: profile } }],
     })
     const review = await getCAReview('ngos', 4)
-    expect(review).toMatchObject({ twelve_a_expiry: '2099-12-31', ocr_expiries: { twelve_a: '2099-12-31' } })
+    expect(review).toMatchObject({ twelve_a_expiry: '2090-01-01', ocr_expiries: { twelve_a: '2099-12-31' } })
+    const twelveAOption = (review.compliance_tag_options as Array<Record<string, unknown>>).find(
+      (option) => option.key === 'twelve_a'
+    )
+    expect(twelveAOption).toMatchObject({ expiry_mismatch: true, eligible: false })
     const [update] = fake.writes('users')
     const block = ((update.payload as { profile_data: Profile }).profile_data.verification_documents as Record<string, Profile>).ngo
     expect(block.ocr_expiries).toEqual({ twelve_a: '2099-12-31' })

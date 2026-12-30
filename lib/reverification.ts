@@ -237,13 +237,14 @@ export async function approveReverification(
     };
     nextProfileData = backfillNgoComplianceProfileData(nextProfileData).profileData;
     const typeBlockAfter = parseJsonObject(parseJsonObject(nextProfileData.verification_documents).ngo);
+    const rawEntered = parseJsonObject(typeBlockAfter.entered_fields);
     const ocrExpiries = parseJsonObject(typeBlockAfter.ocr_expiries);
     const entered = {
-      ...parseJsonObject(typeBlockAfter.entered_fields),
-      ...(ocrExpiries.twelve_a ? { twelve_a_expiry: ocrExpiries.twelve_a } : {}),
-      ...(ocrExpiries.eighty_g ? { eighty_g_expiry: ocrExpiries.eighty_g } : {}),
-      ...(ocrExpiries.csr1 ? { csr1_expiry: ocrExpiries.csr1 } : {}),
-      ...(ocrExpiries.fcra ? { fcra_expiry: ocrExpiries.fcra } : {}),
+      ...rawEntered,
+      ...(!rawEntered.twelve_a_expiry && ocrExpiries.twelve_a ? { twelve_a_expiry: ocrExpiries.twelve_a } : {}),
+      ...(!rawEntered.eighty_g_expiry && ocrExpiries.eighty_g ? { eighty_g_expiry: ocrExpiries.eighty_g } : {}),
+      ...(!rawEntered.csr1_expiry && ocrExpiries.csr1 ? { csr1_expiry: ocrExpiries.csr1 } : {}),
+      ...(!rawEntered.fcra_expiry && ocrExpiries.fcra ? { fcra_expiry: ocrExpiries.fcra } : {}),
     };
     const mergedDocs = parseJsonObject(typeBlockAfter.documents);
     nextProfileData = {

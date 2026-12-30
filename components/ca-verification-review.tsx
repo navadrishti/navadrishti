@@ -1,6 +1,7 @@
 'use client'
 
 import type { CAFieldComparison, CAReviewDocument } from '@/lib/ca-review-types'
+import { evaluateNgoChecklistReview } from '@/lib/ca-review/ngo-checklist-review'
 import { hasLiveVerificationPack, sanitizeCaReviewItem } from '@/lib/ca-review/pack-visibility'
 import { BasicInformationCard } from './ca-verification-review/basic-information-card'
 import { ChecklistStatusCard } from './ca-verification-review/checklist-status-card'
@@ -9,7 +10,6 @@ import { ComplianceTagsCard } from './ca-verification-review/compliance-tags-car
 import { DocumentFieldsCard } from './ca-verification-review/document-fields-card'
 import { DocumentsCard } from './ca-verification-review/documents-card'
 import { isNgoMemberReviewDoc } from './ca-verification-review/members-kyc-documents-section'
-import { ReviewFlagsAlert } from './ca-verification-review/review-flags-alert'
 import type { CAReviewEntityType, CAReviewItem } from './ca-verification-review/types'
 
 export { CaReviewActionFooter } from './ca-verification-review/ca-review-action-footer'
@@ -41,14 +41,19 @@ export function CAVerificationReview({
     (doc) => doc.track !== 'operational_audit' && isNgoMemberReviewDoc(doc)
   )
   const showOcr = documents.length > 0 || (ocrLoading && hasLiveVerificationPack(reviewItem.verification_status))
+  const checklistReview =
+    type === 'ngos' && hasLiveVerificationPack(reviewItem.verification_status)
+      ? reviewItem.checklist_review ??
+        evaluateNgoChecklistReview({
+          item: reviewItem,
+          documents,
+          comparisons,
+        })
+      : null
 
   return (
     <>
       <BasicInformationCard item={reviewItem} type={type} />
-
-      {type === 'ngos' && !ocrLoading && reviewItem.checklist_review ? (
-        <ReviewFlagsAlert checklistReview={reviewItem.checklist_review} />
-      ) : null}
 
       {type === 'ngos' ? (
         <ComplianceTagsCard
@@ -61,31 +66,33 @@ export function CAVerificationReview({
         />
       ) : null}
 
-      {type === 'ngos' && reviewItem.checklist_review ? (
+      {type === 'ngos' && checklistReview ? (
         <>
           <ChecklistStatusCard
             key={`${reviewItem.id}-kyc`}
             title="Statutory & Financial (KYC) Documents"
             description="Entity-specific and common verification requirements aligned with the CA checklist."
-            items={reviewItem.checklist_review.kycItems}
-            summary={reviewItem.checklist_review.summary.kyc}
-            mismatchedDocuments={reviewItem.checklist_review.mismatchedEntityDocuments}
-            memberItems={reviewItem.checklist_review.memberKycItems}
+            items={checklistReview.kycItems}
+            summary={checklistReview.summary.kyc}
+            mismatchedDocuments={checklistReview.mismatchedEntityDocuments}
+            memberItems={checklistReview.memberKycItems}
             memberDocuments={memberKycDocuments}
+            ocrLoading={ocrLoading}
             emptyMessage="NGO registration type is missing or unrecognized."
           />
           <ChecklistStatusCard
             key={`${reviewItem.id}-operational`}
             title="Operational & Audit Documents"
             description="Operational, grant, and audit documents submitted separately from KYC onboarding."
-            items={reviewItem.checklist_review.operationalAuditItems}
-            summary={reviewItem.checklist_review.summary.operationalAudit}
+            items={checklistReview.operationalAuditItems}
+            summary={checklistReview.summary.operationalAudit}
+            ocrLoading={ocrLoading}
             emptyMessage="No operational or audit checklist items available."
           />
         </>
       ) : null}
 
-      <DocumentsCard key={reviewItem.id} documents={documents} />
+      {type !== 'ngos' ? <DocumentsCard key={reviewItem.id} documents={documents} /> : null}
 
       {showOcr && (
         <DocumentFieldsCard documents={documents} ocrLoading={ocrLoading} ocrError={reviewItem.ocr_error} />

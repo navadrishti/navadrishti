@@ -50,6 +50,7 @@ export type CaComplianceTagOption = {
   label: string;
   present: boolean;
   expired: boolean;
+  expiry_mismatch: boolean;
   eligible: boolean;
   expiry: string | null;
   days_remaining: number | null;
@@ -104,24 +105,31 @@ function sanitizeCaComplianceTags(value: unknown): CaComplianceTagKey[] {
 function buildCaComplianceTagOption(
   key: CaComplianceTagKey,
   present: boolean,
-  expiryValue: unknown
+  inputExpiryValue: unknown,
+  ocrExpiryValue?: unknown
 ): CaComplianceTagOption {
-  const copy = certificateExpiryCopy(expiryValue);
-  const expired = present && copy.expired;
-  const eligible = present && !expired;
+  const inputExpiry = normalizeExpiryDate(inputExpiryValue);
+  const ocrExpiry = normalizeExpiryDate(ocrExpiryValue);
+  const expiryMismatch = Boolean(present && inputExpiry && ocrExpiry && inputExpiry !== ocrExpiry);
+  const copy = certificateExpiryCopy(expiryMismatch ? inputExpiry : inputExpiry || ocrExpiry);
+  const expired = present && !expiryMismatch && copy.expired;
+  const eligible = present && !expiryMismatch && !expired;
   return {
     key,
     label: CA_COMPLIANCE_TAG_LABELS[key],
     present,
     expired,
+    expiry_mismatch: expiryMismatch,
     eligible,
     expiry: copy.expiry,
-    days_remaining: copy.days_remaining,
+    days_remaining: expiryMismatch ? null : copy.days_remaining,
     reason: !present
       ? 'No number or certificate on file'
-      : copy.expiry
-        ? `Expiry date: ${copy.expiry_label}. Days remaining: ${copy.days_line}.`
-        : 'Certificate on file. No expiry date found.',
+      : expiryMismatch
+        ? 'Expiry date mismatch between form input and uploaded certificate.'
+        : copy.expiry
+          ? `Expiry date: ${copy.expiry_label}. Days remaining: ${copy.days_line}.`
+          : 'Certificate on file. No expiry date found.',
   };
 }
 
@@ -135,6 +143,7 @@ function buildRegistrationTypeTagOption(
       label: CA_COMPLIANCE_TAG_LABELS[key],
       present: false,
       expired: false,
+      expiry_mismatch: false,
       eligible: false,
       expiry: null,
       days_remaining: null,
@@ -148,6 +157,7 @@ function buildRegistrationTypeTagOption(
     label: CA_COMPLIANCE_TAG_LABELS[key],
     present: matches,
     expired: false,
+    expiry_mismatch: false,
     eligible: matches,
     expiry: null,
     days_remaining: null,
@@ -160,6 +170,7 @@ function buildRegistrationTypeTagOption(
 export function listCaComplianceTagOptions(args: {
   numbers?: Partial<Record<CaComplianceTagKey, unknown>>;
   expiries?: Partial<Record<CaComplianceTagKey, unknown>>;
+  ocrExpiries?: Partial<Record<CaComplianceTagKey, unknown>>;
   documentsPresent?: Partial<Record<CaComplianceTagKey, boolean>>;
   registrationType?: unknown;
 }): CaComplianceTagOption[] {
@@ -170,7 +181,8 @@ export function listCaComplianceTagOptions(args: {
       : buildCaComplianceTagOption(
           key,
           hasNgoText(args.numbers?.[key]) || Boolean(args.documentsPresent?.[key]),
-          args.expiries?.[key]
+          args.expiries?.[key],
+          args.ocrExpiries?.[key]
         )
   );
 }
@@ -183,6 +195,10 @@ export function listCaComplianceTagOptionsFromProfile(
   const expiries = getDocumentExpiries(profileData);
   const ngoBlock = parseJsonObject(parseJsonObject(data.verification_documents).ngo);
   const entered = parseJsonObject(ngoBlock.entered_fields);
+  const stagedEntered = data.reverification_pending
+    ? parseJsonObject(ngoBlock.reverification_entered_fields)
+    : {};
+  const ocrExpiries = parseJsonObject(ngoBlock.ocr_expiries);
   const stagedDetails = parseJsonObject(ngoBlock.reverification_details);
   const verificationDocs = parseJsonObject(ngoBlock.documents);
   const complianceDocs = parseJsonObject(data.compliance_documents);
@@ -202,10 +218,20 @@ export function listCaComplianceTagOptionsFromProfile(
       fcra: data.fcra_number || entered.fcra_number,
     },
     expiries: {
-      twelve_a: expiries.twelve_a?.valid_until || entered.twelve_a_expiry,
-      eighty_g: expiries.eighty_g?.valid_until || entered.eighty_g_expiry,
-      csr1: expiries.csr1?.valid_until || entered.csr1_expiry,
-      fcra: expiries.fcra?.valid_until || data.fcra_expiry_date || entered.fcra_expiry,
+      twelve_a: stagedEntered.twelve_a_expiry || entered.twelve_a_expiry || expiries.twelve_a?.valid_until,
+      eighty_g: stagedEntered.eighty_g_expiry || entered.eighty_g_expiry || expiries.eighty_g?.valid_until,
+      csr1: stagedEntered.csr1_expiry || entered.csr1_expiry || expiries.csr1?.valid_until,
+      fcra:
+        stagedEntered.fcra_expiry ||
+        entered.fcra_expiry ||
+        data.fcra_expiry_date ||
+        expiries.fcra?.valid_until,
+    },
+    ocrExpiries: {
+      twelve_a: ocrExpiries.twelve_a,
+      eighty_g: ocrExpiries.eighty_g,
+      csr1: ocrExpiries.csr1,
+      fcra: ocrExpiries.fcra,
     },
     documentsPresent: {
       twelve_a: Boolean(

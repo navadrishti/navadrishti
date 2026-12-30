@@ -108,7 +108,7 @@ function buildNgoReviewItem(): CAReviewItem {
 }
 
 describe('CAVerificationReview (NGO Step 5 UI)', () => {
-  it('renders advisory verification flags, KYC checklist, operational/audit checklist, and track-split documents', async () => {
+  it('renders KYC checklist and operational/audit checklist without Verification Review Flags, red cross-verification notes, or standalone Documents card for NGOs', async () => {
     const user = userEvent.setup()
     const item = buildNgoReviewItem()
 
@@ -123,23 +123,9 @@ describe('CAVerificationReview (NGO Step 5 UI)', () => {
       />
     )
 
-    // Verification Review Flags banner
-    const alert = screen.getByRole('alert')
-    const alertTitle = within(alert).getByText('Verification Review Flags')
-    const alertDescription = within(alert).getByText(
-      'Automated cross-verification raised the warnings below. These flags are advisory.'
-    )
-    const warningsBadge = within(alert).getByText(/\d+\s+warnings?/i)
-    expect(alertTitle).toBeInTheDocument()
-    expect(alertDescription).toBeInTheDocument()
-    expect(warningsBadge).toBeInTheDocument()
-    expect(alertTitle.compareDocumentPosition(warningsBadge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(warningsBadge.compareDocumentPosition(alertDescription) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(alert).getAllByText('Missing Required').length).toBeGreaterThan(0)
-    expect(within(alert).getAllByText('Field Mismatch').length).toBeGreaterThan(0)
-    expect(within(alert).getAllByText('Entity Mismatch').length).toBeGreaterThan(0)
-    expect(within(alert).getAllByText('Expired / Invalid').length).toBeGreaterThan(0)
-    expect(within(alert).getAllByText('Unclear OCR').length).toBeGreaterThan(0)
+    // Verification Review Flags banner is removed
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText('Verification Review Flags')).not.toBeInTheDocument()
 
     // Separate KYC & Operational/Audit checklist sections with updated heading
     expect(screen.getByText('Statutory & Financial (KYC) Documents')).toBeInTheDocument()
@@ -173,6 +159,9 @@ describe('CAVerificationReview (NGO Step 5 UI)', () => {
     expect(within(twelveARow).getByText('Submitted')).toBeInTheDocument()
     expect(within(twelveARow).getByText('Mismatch')).toBeInTheDocument()
     expect(within(twelveARow).queryByText('Conditional')).not.toBeInTheDocument()
+    // Red cross-verification notes are removed from document rows
+    expect(within(twelveARow).queryByText(/mismatch on 12A Certificate/i)).not.toBeInTheDocument()
+    expect(within(kycCard).queryByText(/mismatch on/i)).not.toBeInTheDocument()
 
     // Not-applicable conditional items sit inside the collapsed Conditional documents toggle list
     expect(within(kycCard).queryByText('TAN Document')).not.toBeInTheDocument()
@@ -194,9 +183,9 @@ describe('CAVerificationReview (NGO Step 5 UI)', () => {
     expect(within(grantsRow).getByText('Not Applicable')).toBeInTheDocument()
     expect(within(grantsRow).queryByText('Conditional')).not.toBeInTheDocument()
 
-    // Track separation in DocumentsCard
-    expect(screen.getByText(/KYC & Statutory Documents \(4\)/i)).toBeInTheDocument()
-    expect(screen.getByText(/Operational & Audit Documents \(1\)/i)).toBeInTheDocument()
+    // Standalone Documents card is omitted for NGOs
+    expect(screen.queryByText(/^Documents$/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/KYC & Statutory Documents \(4\)/i)).not.toBeInTheDocument()
 
     // ComparisonCard alignment
     expect(screen.getByText('Comparison across documents')).toBeInTheDocument()
@@ -219,7 +208,100 @@ describe('CAVerificationReview (NGO Step 5 UI)', () => {
     expect(screen.queryByText('Verification Review Flags')).not.toBeInTheDocument()
     expect(screen.queryByText('Statutory & Financial (KYC) Documents')).not.toBeInTheDocument()
     expect(screen.queryByText('Operational & Audit Documents')).not.toBeInTheDocument()
-    expect(screen.getByText('No documents uploaded.')).toBeInTheDocument()
+    expect(screen.queryByText('No documents uploaded.')).not.toBeInTheDocument()
+  })
+
+  it('keeps the Documents card for companies and individuals', () => {
+    const companyDocs: CAReviewDocument[] = [
+      makeDoc('coi', 'Certificate of Incorporation'),
+    ]
+    const { rerender } = render(
+      <CAVerificationReview
+        item={{
+          id: 11,
+          company_name: 'Acme Pvt Ltd',
+          verification_status: 'pending',
+          documents: companyDocs,
+        }}
+        type="companies"
+        ocrLoading={false}
+        readOnly={true}
+      />
+    )
+    const companyDocsCard = screen.getByText('Documents').closest('.rounded-xl') as HTMLElement
+    expect(within(companyDocsCard).getByText('Certificate of Incorporation')).toBeInTheDocument()
+
+    const individualDocs: CAReviewDocument[] = [
+      makeDoc('pan', 'PAN Card'),
+    ]
+    rerender(
+      <CAVerificationReview
+        item={{
+          id: 12,
+          name: 'Ramesh Kumar',
+          verification_status: 'pending',
+          documents: individualDocs,
+        }}
+        type="individuals"
+        ocrLoading={false}
+        readOnly={true}
+      />
+    )
+    const individualDocsCard = screen.getByText('Documents').closest('.rounded-xl') as HTMLElement
+    expect(within(individualDocsCard).getByText('PAN Card')).toBeInTheDocument()
+  })
+
+  it('shows Statutory & Financial (KYC) Documents and Operational & Audit Documents immediately while ocrLoading is true, showing non-OCR badges directly and revealing OCR/cross-verification badges only after OCR completes', () => {
+    const fullItem = buildNgoReviewItem()
+    const initialItem: CAReviewItem = {
+      ...fullItem,
+      checklist_review: undefined,
+    }
+
+    const { rerender } = render(
+      <CAVerificationReview
+        item={initialItem}
+        type="ngos"
+        ocrLoading={true}
+        complianceTags={[]}
+        onComplianceTagsChange={vi.fn()}
+        readOnly={false}
+      />
+    )
+
+    // Both sections render immediately while OCR is loading
+    const kycCard = screen.getByText('Statutory & Financial (KYC) Documents').closest('.rounded-xl') as HTMLElement
+    const opCard = screen.getByText('Operational & Audit Documents').closest('.rounded-xl') as HTMLElement
+    expect(kycCard).toBeInTheDocument()
+    expect(opCard).toBeInTheDocument()
+
+    // Non-OCR badges (Mandatory, Entity-specific, Required · Missing, Pending) are shown directly
+    expect(within(kycCard).getAllByText('Mandatory').length).toBeGreaterThan(0)
+    expect(within(kycCard).getAllByText('Entity-specific').length).toBeGreaterThan(0)
+    expect(within(kycCard).getAllByText('Required · Missing').length).toBeGreaterThan(0)
+    expect(within(kycCard).getAllByText('Pending').length).toBeGreaterThan(0)
+
+    // OCR/cross-verification badges are hidden while ocrLoading is true
+    expect(within(kycCard).queryByText('Mismatch')).not.toBeInTheDocument()
+    expect(within(kycCard).queryByText('Entity Mismatch')).not.toBeInTheDocument()
+    expect(within(kycCard).queryByText('Expired / Invalid')).not.toBeInTheDocument()
+    expect(within(kycCard).queryByText('Unclear OCR')).not.toBeInTheDocument()
+
+    // After OCR completes, OCR/cross-verification badges appear
+    rerender(
+      <CAVerificationReview
+        item={fullItem}
+        type="ngos"
+        ocrLoading={false}
+        complianceTags={[]}
+        onComplianceTagsChange={vi.fn()}
+        readOnly={false}
+      />
+    )
+    const kycCardAfter = screen.getByText('Statutory & Financial (KYC) Documents').closest('.rounded-xl') as HTMLElement
+    expect(within(kycCardAfter).getAllByText('Mismatch').length).toBeGreaterThan(0)
+    expect(within(kycCardAfter).getAllByText('Expired / Invalid').length).toBeGreaterThan(0)
+    expect(within(kycCardAfter).getAllByText('Unclear OCR').length).toBeGreaterThan(0)
   })
 })
 
@@ -379,13 +461,8 @@ describe('CAVerificationReview NGO members rendering', () => {
     const sitaAadhaarRow = within(sitaBlock).getByText('Aadhaar Card').closest('.px-4') as HTMLElement
     expect(within(sitaAadhaarRow).getByText('Required · Missing')).toBeInTheDocument()
 
-    // DocumentsCard keeps clean member blocks without status/flag badges
-    const docsCard = screen.getByText('Documents').closest('.rounded-xl') as HTMLElement
-    expect(within(docsCard).getByText(/Members KYC Documents \(3\)/i)).toBeInTheDocument()
-    expect(within(docsCard).getByText('Ramesh Kumar')).toBeInTheDocument()
-    expect(within(docsCard).queryByText('Mismatch')).not.toBeInTheDocument()
-    expect(within(docsCard).queryByText('Expired / Invalid')).not.toBeInTheDocument()
-    expect(within(docsCard).queryByText('Submitted')).not.toBeInTheDocument()
+    // Standalone Documents card is not rendered for NGOs
+    expect(screen.queryByText('Documents')).not.toBeInTheDocument()
 
     // OCR fields & cross-verification comparison rows for member
     expect(screen.getByText('Ramesh Kumar — Name')).toBeInTheDocument()

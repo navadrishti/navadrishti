@@ -359,21 +359,45 @@ describe('ngoOcrExpiries', () => {
 })
 
 describe('applyNgoExpiryOverlay', () => {
-  it('prefers OCR expiries over persisted and entered ones', () => {
+  it('preserves entered expiry dates without replacing them with OCR dates and flags mismatches in compliance tags', () => {
     const next = applyNgoExpiryOverlay(
-      queueItem({ twelve_a_expiry: '2090-01-01', eighty_g_expiry: '2091-01-01', csr1_expiry: '2092-01-01' }),
-      [doc('ngoTwelveACertificate', { 'Valid Until': '2099-12-31' })],
+      queueItem({
+        twelve_a: 'T12',
+        twelve_a_expiry: '2090-01-01',
+        eighty_g: 'E80',
+        eighty_g_expiry: '2091-01-01',
+        csr1: 'CSR1',
+        csr1_expiry: '2092-01-01',
+      }),
+      [
+        doc('ngoTwelveACertificate', { 'Valid Until': '2099-12-31' }),
+        doc('ngoCsr1Certificate', { 'Valid Until': '01/01/2092' }),
+      ],
       { twelve_a: '2095-01-01', eighty_g: '2096-01-01' }
     )
     expect(next).toMatchObject({
-      twelve_a_expiry: '2099-12-31',
-      eighty_g_expiry: '2096-01-01',
+      twelve_a_expiry: '2090-01-01',
+      eighty_g_expiry: '2091-01-01',
       csr1_expiry: '2092-01-01',
-      ocr_expiries: { twelve_a: '2099-12-31', eighty_g: '2096-01-01' },
+      ocr_expiries: { twelve_a: '2099-12-31', eighty_g: '2096-01-01', csr1: '2092-01-01' },
     })
     expect(next.field_comparisons?.find((row) => row.field === '12A Expiry')?.sources[0]).toMatchObject({
       origin: 'input',
-      value: '2099-12-31',
+      value: '2090-01-01',
+    })
+    const options = next.compliance_tag_options as Array<Record<string, unknown>>
+    expect(options.find((o) => o.key === 'twelve_a')).toMatchObject({
+      expiry_mismatch: true,
+      eligible: false,
+    })
+    expect(options.find((o) => o.key === 'eighty_g')).toMatchObject({
+      expiry_mismatch: true,
+      eligible: false,
+    })
+    expect(options.find((o) => o.key === 'csr1')).toMatchObject({
+      expiry_mismatch: false,
+      eligible: true,
+      expiry: '2092-01-01',
     })
   })
 

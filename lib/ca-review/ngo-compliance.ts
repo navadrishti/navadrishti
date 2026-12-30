@@ -50,7 +50,11 @@ export function ngoOcrExpiries(documents: CAReviewDocument[]) {
   return result
 }
 
-function ngoTagOptionsFromItem(item: Record<string, unknown>, documents: CAReviewDocument[]) {
+function ngoTagOptionsFromItem(
+  item: Record<string, unknown>,
+  documents: CAReviewDocument[],
+  ocrExpiries?: Record<string, unknown>
+) {
   return listCaComplianceTagOptions({
     registrationType: item.registration_type,
     numbers: {
@@ -64,6 +68,12 @@ function ngoTagOptionsFromItem(item: Record<string, unknown>, documents: CARevie
       eighty_g: item.eighty_g_expiry,
       csr1: item.csr1_expiry,
       fcra: item.fcra_expiry,
+    },
+    ocrExpiries: {
+      twelve_a: ocrExpiries?.twelve_a,
+      eighty_g: ocrExpiries?.eighty_g,
+      csr1: ocrExpiries?.csr1,
+      fcra: ocrExpiries?.fcra,
     },
     documentsPresent: {
       twelve_a: documents.some((doc) => CERT_DOC_KEYS.twelve_a.includes(doc.key)),
@@ -85,15 +95,11 @@ export function applyNgoExpiryOverlay(
   }
   const next = {
     ...item,
-    twelve_a_expiry: merged.twelve_a || item.twelve_a_expiry,
-    eighty_g_expiry: merged.eighty_g || item.eighty_g_expiry,
-    csr1_expiry: merged.csr1 || item.csr1_expiry,
-    fcra_expiry: merged.fcra || item.fcra_expiry,
     ocr_expiries: merged,
   }
   return {
     ...next,
     field_comparisons: buildCrossDocumentComparisons('ngos', documents, next),
-    compliance_tag_options: ngoTagOptionsFromItem(next, documents),
+    compliance_tag_options: ngoTagOptionsFromItem(next, documents, merged),
   }
 }

@@ -81,32 +81,31 @@ function CrossCheckInfoBadge({ procedure }: { procedure: string }) {
   )
 }
 
-function sortChecklistItems(items: NgoChecklistReviewItem[]) {
+function sortChecklistItems(items: NgoChecklistReviewItem[], ocrLoading: boolean) {
   return [...items].sort((a, b) => {
-    const aFlagRank = a.flags.length > 0 ? 0 : 1
-    const bFlagRank = b.flags.length > 0 ? 0 : 1
-    return aFlagRank - bFlagRank || STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
+    if (!ocrLoading) {
+      const aFlagRank = a.flags.length > 0 ? 0 : 1
+      const bFlagRank = b.flags.length > 0 ? 0 : 1
+      if (aFlagRank !== bFlagRank) return aFlagRank - bFlagRank
+    }
+    return STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
   })
 }
 
 function ChecklistItemRow({
   entry,
+  ocrLoading,
   onView,
 }: {
   entry: Pick<
     NgoChecklistReviewItem,
     'key' | 'label' | 'crossVerificationProcedure' | 'status' | 'flags' | 'note' | 'notes' | 'document'
   > & { entitySpecific?: boolean }
+  ocrLoading: boolean
   onView: (doc: CAReviewDocument) => void
 }) {
   const statusMeta = STATUS_META[entry.status]
   const isNotApplicable = entry.status === 'not_applicable'
-  const warnings =
-    entry.notes && entry.notes.length > 0
-      ? entry.notes
-      : entry.note
-        ? [entry.note]
-        : []
 
   return (
     <div
@@ -121,17 +120,19 @@ function ChecklistItemRow({
           <Badge variant="outline" className={statusMeta.className}>
             {statusMeta.label}
           </Badge>
-          {entry.flags
-            .filter((code) => code !== 'missing_required')
-            .map((code) => (
-              <Badge
-                key={code}
-                variant="outline"
-                className="border-red-300 bg-red-50 text-red-800"
-              >
-                {FLAG_LABELS[code]}
-              </Badge>
-            ))}
+          {!ocrLoading
+            ? entry.flags
+                .filter((code) => code !== 'missing_required')
+                .map((code) => (
+                  <Badge
+                    key={code}
+                    variant="outline"
+                    className="border-red-300 bg-red-50 text-red-800"
+                  >
+                    {FLAG_LABELS[code]}
+                  </Badge>
+                ))
+            : null}
         </div>
 
         {!isNotApplicable ? (
@@ -145,14 +146,6 @@ function ChecklistItemRow({
               </Badge>
             ) : null}
           </div>
-        ) : null}
-
-        {entry.status !== 'missing' && warnings.length > 0 ? (
-          <ul className="space-y-0.5 text-xs text-red-700">
-            {warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
         ) : null}
       </div>
 
@@ -202,6 +195,7 @@ export function ChecklistStatusCard({
   mismatchedDocuments = [],
   memberItems = [],
   memberDocuments = [],
+  ocrLoading = false,
   emptyMessage = 'No checklist items available.',
 }: {
   title: string
@@ -211,13 +205,14 @@ export function ChecklistStatusCard({
   mismatchedDocuments?: CAReviewDocument[]
   memberItems?: NgoMemberDocumentReviewItem[]
   memberDocuments?: CAReviewDocument[]
+  ocrLoading?: boolean
   emptyMessage?: string
 }) {
   const [viewing, setViewing] = useState<CAReviewDocument | null>(null)
   const [showConditional, setShowConditional] = useState(false)
 
-  const applicableItems = sortChecklistItems(items.filter((entry) => entry.applicable))
-  const notApplicableItems = sortChecklistItems(items.filter((entry) => !entry.applicable))
+  const applicableItems = sortChecklistItems(items.filter((entry) => entry.applicable), ocrLoading)
+  const notApplicableItems = sortChecklistItems(items.filter((entry) => !entry.applicable), ocrLoading)
   const memberGroups = groupMemberChecklistItems(memberItems)
 
   return (
@@ -307,7 +302,7 @@ export function ChecklistStatusCard({
                 {applicableItems.length > 0 ? (
                   <div className="divide-y divide-slate-200 overflow-visible rounded-lg border border-slate-200">
                     {applicableItems.map((entry) => (
-                      <ChecklistItemRow key={entry.key} entry={entry} onView={setViewing} />
+                      <ChecklistItemRow key={entry.key} entry={entry} ocrLoading={ocrLoading} onView={setViewing} />
                     ))}
                   </div>
                 ) : null}
@@ -330,7 +325,7 @@ export function ChecklistStatusCard({
                     {showConditional ? (
                       <div className="divide-y divide-slate-200 border-t border-slate-200">
                         {notApplicableItems.map((entry) => (
-                          <ChecklistItemRow key={entry.key} entry={entry} onView={setViewing} />
+                          <ChecklistItemRow key={entry.key} entry={entry} ocrLoading={ocrLoading} onView={setViewing} />
                         ))}
                       </div>
                     ) : null}
@@ -360,7 +355,7 @@ export function ChecklistStatusCard({
                       </div>
                       <div className="divide-y divide-slate-200 overflow-visible rounded-lg border border-slate-200">
                         {group.items.map((entry) => (
-                          <ChecklistItemRow key={entry.key} entry={entry} onView={setViewing} />
+                          <ChecklistItemRow key={entry.key} entry={entry} ocrLoading={ocrLoading} onView={setViewing} />
                         ))}
                       </div>
                     </div>

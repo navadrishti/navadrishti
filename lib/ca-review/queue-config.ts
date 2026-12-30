@@ -1,3 +1,4 @@
+import type { CaComplianceTagOption } from '@/lib/auth'
 import type {
   CAFieldComparison,
   CAQueueType,
@@ -33,6 +34,7 @@ export type CAQueueItem = {
   ocr_error: string
   reverification_pending?: boolean
   field_comparisons?: CAFieldComparison[]
+  compliance_tag_options?: CaComplianceTagOption[]
   checklist_review?: NgoChecklistReviewResult | null
   members?: NgoMemberRecord[]
   [key: string]: unknown
